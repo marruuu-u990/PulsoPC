@@ -479,7 +479,7 @@ function Show-IntegratedPreview($Plan){
     if($p.Background){Write-Warn 'Segundo plano: apps UWP y Edge. Puede afectar notificaciones de esas apps; no desactiva servicios esenciales.'}
     if($p.Power){Write-Warn 'Energia: Alto rendimiento en sobremesa si existe; Equilibrado en portatil. Puede aumentar consumo, calor y ruido, sin garantizar mas FPS.'}
     if($p.Gaming){Write-Warn 'Juegos: Modo Juego activado y captura Game DVR desactivada. No elimina Steam/Epic, partidas ni bibliotecas de juegos.'}
-    if($p.Wifi){Write-Warn 'WiFi: se ajusta el adaptador, se desactiva el ahorro de energia, se mide y se fija el DNS mas rapido, se baja la metrica y se DESACTIVAN las tarjetas de cable. Los adaptadores virtuales no se tocan. Todo reversible desde el menu 10.'}
+    if($p.Wifi){Write-Warn 'WiFi: se ajusta el adaptador, se desactiva el ahorro de energia, se mide y se fija el DNS mas rapido y se baja la metrica. Las tarjetas de cable NO se desactivan: el Ethernet sigue funcionando. Todo reversible desde el menu 10.'}
     if($p.Services){Write-Warn 'Servicios: se deshabilitan telemetria, indexado, SysMain, informes de error, mapas, demo, registro remoto y cartera. No se tocan Defender, Firewall, Update, UAC ni drivers.'}
     if($p.Storage){Write-Warn 'Almacenamiento: pagefile a 8 GB (necesita reinicio), almacenamiento reservado desactivado y PAPELERA VACIADA (no se recupera con el deshacer).'}
     if($p.FiveM){
@@ -521,7 +521,7 @@ function Execute-IntegratedPlan($Plan){
         Invoke-PlanStep 'WiFi: energia sin ahorro' {Invoke-WifiPower}
         Invoke-PlanStep 'WiFi: DNS mas rapido (medido)' {Invoke-WifiDns}
         Invoke-PlanStep 'WiFi: latencia y prioridad de red' {Invoke-WifiStack}
-        Invoke-PlanStep 'Cable Ethernet desactivado' {Invoke-EthernetOff}
+        Invoke-PlanStep 'Cable Ethernet restaurado' {Restore-Ethernet}
     }
     if($p.Services){Invoke-PlanStep 'Servicios innecesarios deshabilitados' {Invoke-ServicesTuning}}
     if($p.FiveM){Invoke-PlanStep 'Caches de FiveM/GTA V' {Invoke-FiveMCleanup}}
@@ -636,7 +636,7 @@ function Show-Menu {
     Write-Host ' 10  Revertir ajustes, efectos y energia (no archivos borrados)'
     Write-Host ' 11  Restauracion, herramientas Windows y registros'
     Write-Host ' 12  Configurar que incluye APLICAR TODO'
-    Write-Host ' 13  WiFi y red: adaptador, DNS, latencia y cable'
+    Write-Host ' 13  WiFi y red: adaptador, DNS y latencia'
     Write-Host '  0  Salir'
     Write-Host ''
     Write-Host 'Microsoft: DISM, cleanmgr, SystemParametersInfo, PowerCfg, defrag.' -ForegroundColor DarkGray

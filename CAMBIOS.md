@@ -1,9 +1,11 @@
 # Cambios de 2.0 a 3.0
 
+> **Correccion: las tarjetas de cable ya no se desactivan.** La 3.0 inicial desactivaba las tarjetas Ethernet fisicas al aplicar el modo WiFi, y quien navegaba por cable se quedaba sin conexion. Se elimino ese paso: ahora solo REACTIVA las tarjetas que desactivo esa version y avisa de que el Ethernet sigue funcionando. El WiFi se sigue optimizando igual, sin tocar el cable.
+
 - Nuevo modulo `Extras-v3.ps1` con las optimizaciones aplicadas a mano en este PC, ahora integradas y reversibles desde el menu 10.
 - **WiFi y red (opcion 13 y categoria del plan TODO):** modo de radio al maximo (5 GHz a/n/ac/ax, 2.4 GHz b/g/n/ax), roaming fijado en Disable para no saltar de punto de acceso, USB 3.0 forzado, WMM/QoS activo, ahorro de energia del adaptador y suspension selectiva USB desactivados, `PnPCapabilities=24` para que Windows no apague la tarjeta, metrica 10 para que el WiFi mande sobre adaptadores virtuales, NetBIOS desactivado, Nagle/ACK inmediato por interfaz, QoS sin reserva, `NetworkThrottlingIndex` fuera, `SystemResponsiveness=0` y perfil de tareas `Games` con GPU Priority 8 (lo mas cercano a ExitLag que se puede hacer en local: ExitLag enruta trafico por sus nodos y eso no lo puede hacer una app local).
 - **DNS medido, no adivinado:** prueba Cloudflare, Quad9 y Google con `Resolve-DnsName` y fija el mas rapido con su secundario; guarda el DNS original y restaura DHCP si estaba automatico.
-- **Ethernet desactivada:** solo tarjetas fisicas de cable; los adaptadores virtuales (VirtualBox, Npcap) no se tocan.
+- **Ethernet intacta:** el modo WiFi no desactiva ninguna tarjeta de red. El paso `Cable Ethernet restaurado` solo vuelve a activar las que desactivo la 3.0 inicial (solo fisicas, nunca virtuales) y no hace nada si no hay ninguna registrada.
 - **Servicios innecesarios:** DiagTrack, dmwappushservice, WSearch, SysMain, WerSvc, MapsBroker, RetailDemo, RemoteRegistry y WalletService a Deshabilitado, guardando el modo original. Los servicios de Xbox, Defender, Firewall, Windows Update, UAC y drivers NO se tocan.
 - **Almacenamiento:** pagefile a 8 GB, almacenamiento reservado de Windows desactivado y papelera vaciada (esta ultima es irreversible y se avisa).
 - **FiveM/GTA V:** vacia `data\server-cache-priv`, `data\server-cache`, `data\cache`, `crashes` y `logs`, solo si FiveM esta cerrado, mostrando tamano antes de hacerlo. Se re-descarga al entrar al servidor.

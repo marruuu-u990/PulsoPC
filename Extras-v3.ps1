@@ -333,27 +333,23 @@ function Invoke-WifiStack {
     return $detail
 }
 
-function Invoke-EthernetOff {
+# PulsoPC nunca desactiva tarjetas de red. Esta funcion solo reactiva las que
+# desactivo la version 3.0 anterior, para devolver el cable a quien lo perdio.
+function Restore-Ethernet {
     Assert-Protection
     $x = Initialize-Extras
-    $ethers = @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {
-        -not $_.Virtual -and $_.InterfaceDescription -notmatch 'Wireless|WiFi|Wi-Fi|WLAN|802\.11' -and $_.Status -ne 'Disabled'
-    })
-    if ($ethers.Count -eq 0) { return 'NOT-APPLICABLE: no hay tarjetas de cable activas que desactivar.' }
+    $pending = @($x.Ethernet | Where-Object { $_.State -ne 'Reverted' })
+    if ($pending.Count -eq 0) { return 'NOT-APPLICABLE: ninguna tarjeta de cable fue desactivada por PulsoPC.' }
     $done = @()
-    foreach ($eth in $ethers) {
+    foreach ($eth in $pending) {
         Assert-Protection
-        if (-not @($x.Ethernet | Where-Object { $_.Name -eq $eth.Name }).Count) {
-            $x.Ethernet = @($x.Ethernet) + @([pscustomobject]@{ Name=$eth.Name; Description=$eth.InterfaceDescription; State='Pending' }); Save-Session
-        }
         try {
-            Disable-NetAdapter -Name $eth.Name -Confirm:$false -ErrorAction Stop
-            $done += ($eth.Name + ' desactivada')
-            foreach ($e in @($x.Ethernet | Where-Object { $_.Name -eq $eth.Name })) { $e.State='Applied' }
-            Save-Session
+            Enable-NetAdapter -Name $eth.Name -Confirm:$false -ErrorAction Stop
+            $eth.State = 'Reverted'; Save-Session
+            $done += ($eth.Name + ' reactivada')
         } catch { $done += ($eth.Name + ': ' + $_.Exception.Message) }
     }
-    $done += 'Los adaptadores virtuales (VirtualBox, Npcap) no se tocan.'
+    $done += 'PulsoPC no desactiva ninguna tarjeta de red.'
     return ($done -join '; ')
 }
 
@@ -556,12 +552,12 @@ function Undo-Extras($Backup, [string]$File) {
 
 # ---------- Modo WiFi suelto (menu 13) ----------
 function Invoke-WifiMode {
-    if (-not (Confirm-Word 'Se optimizara el WiFi: adaptador, energia, DNS medido, latencia, metrica y desactivar cable. Guarda los originales para deshacer.' 'APLICAR')) { return }
+    if (-not (Confirm-Word 'Se optimizara el WiFi: adaptador, energia, DNS medido, latencia y metrica. No se tocan las tarjetas de cable. Guarda los originales para deshacer.' 'APLICAR')) { return }
     if (-not $script:Session) { Prepare-Protection -AlreadyConfirmed }
     Invoke-PlanStep 'WiFi: adaptador al maximo' { Invoke-WifiAdapter }
     Invoke-PlanStep 'WiFi: energia sin ahorro' { Invoke-WifiPower }
     Invoke-PlanStep 'WiFi: DNS mas rapido (medido)' { Invoke-WifiDns }
     Invoke-PlanStep 'WiFi: latencia y prioridad de red' { Invoke-WifiStack }
-    Invoke-PlanStep 'Cable Ethernet desactivado' { Invoke-EthernetOff }
+    Invoke-PlanStep 'Cable Ethernet restaurado' { Restore-Ethernet }
     [void](Save-IntegratedReport)
 }

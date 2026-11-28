@@ -62,7 +62,7 @@ Categoría `Wifi` del plan (y opción **13** del menú para aplicarla sola). Tra
 - **NetBIOS fuera** y **Nagle off / ACK inmediato** en la clave de esa interfaz.
 - **QoS sin reserva**, `NetworkThrottlingIndex` desactivado, `SystemResponsiveness=0` y perfil de tareas `Games` con GPU Priority 8. Esto es lo que se puede hacer **en local**; servicios como ExitLag enrutan tu tráfico por sus propios nodos y una app local no puede replicarlo.
 - **DNS medido**: prueba Cloudflare, Quad9 y Google con consultas reales y fija el más rápido con su secundario. Guarda el DNS anterior y vuelve a DHCP si estaba automático.
-- **Tarjetas de cable desactivadas**: solo físicas. Los adaptadores virtuales (VirtualBox, Npcap) no se tocan.
+- **Tarjetas de cable intactas**: el modo WiFi no desactiva el Ethernet ni ningún otro adaptador. Si una versión anterior (3.0 inicial) desactivó el cable, el paso de la opción 1 y el menú 10 lo vuelven a activar.
 
 Si el driver no expone una opción, se informa y se continúa. Todo se revierte desde el menú 10.
 
@@ -130,7 +130,7 @@ Las apps de la lista opcional, incluido Solitario, sí pueden quitarse bajo el p
 10. Revertir registro, efectos visuales y energía.
 11. Herramientas Windows, restauración y carpeta de informes.
 12. Activar/desactivar categorías del próximo TODO. Guardar el perfil no modifica Windows.
-13. WiFi y red: adaptador, energía, DNS medido, latencia y cable.
+13. WiFi y red: adaptador, energía, DNS medido y latencia. No toca el cable.
 0. Salir.
 
 ## Protección, deshacer e informes

@@ -45,7 +45,8 @@ IMPORTANTE:
   Chrome...): no se desinstalan nunca por defecto. Solo escribiendo LIBERAR
   se permite en esa ejecucion.
 - WiFi: se ajusta el adaptador, el ahorro de energia, el DNS mas rapido
-  (medido), la latencia y se desactivan las tarjetas de cable.
+  (medido) y la latencia. Las tarjetas de cable NO se desactivan:
+  el Ethernet sigue funcionando igual que antes.
 - Si hay Failed/Blocked/Partial/ManualRequired, no esta todo completado.
 - Las pruebas no incluyen aplicar todos los cambios a tu Windows real.
 
