@@ -8,7 +8,7 @@ Optimizador de Windows 10/11 en español, **sin instalación y sin descargas ext
 
 ## Descarga
 
-1. Descarga el repositorio (botón **Code → Download ZIP**) o el archivo `PulsoPC-v3.0-Windows.zip`.
+1. Descarga el repositorio con el botón **Code → Download ZIP**.
 2. Extrae **todo** en una carpeta nueva (no ejecutes nada desde dentro del ZIP).
 3. Ejecuta `PulsoPC.exe` y acepta el aviso de administrador.
 4. Escribe `1` y luego `TODO`.
