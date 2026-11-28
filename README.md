@@ -11,10 +11,10 @@ Optimizador de Windows 10/11 en español, **sin instalación y sin descargas ext
 1. Descarga el repositorio con el botón **Code → Download ZIP**.
 2. Extrae **todo** en una carpeta nueva (no ejecutes nada desde dentro del ZIP).
    Si Windows avisa de un archivo desconocido, lee [Si el antivirus o SmartScreen lo bloquean](#si-el-antivirus-o-smartscreen-lo-bloquean).
-3. Ejecuta `PulsoPC.exe` y acepta el aviso de administrador.
+3. Ejecuta **`Iniciar.cmd`** con doble clic y acepta el aviso de administrador. Es la vía recomendada: un `.bat` normal que abre PowerShell, sin ejecutable compilado, así que no aparece el aviso de SmartScreen.
 4. Escribe `1` y luego `TODO`.
 
-Al abrir `PulsoPC.exe` se abre también el sitio del proyecto en el navegador.
+`PulsoPC.exe` es opcional: hace lo mismo, con icono propio y abriendo el sitio del proyecto. Si tu antivirus lo bloquea, usa `Iniciar.cmd` y ya está.
 
 ## Qué hace
 
@@ -59,7 +59,7 @@ El código es público y está completo en este repositorio: puedes leer cada l�
 2. Ejecuta **`DESBLOQUEAR.cmd`**. Quita la marca de "archivo descargado de Internet" a todos los archivos de la carpeta y con eso desaparecen la mayoría de avisos de SmartScreen.
 3. Si sale **"Windows protegió tu PC"**, pulsa **Más información → Ejecutar de todas formas**.
 4. Si Defender ya lo puso en cuarentena: **Seguridad de Windows → Protección antivirus y contra amenazas → Historial de protección → Acciones → Permitir en el dispositivo**.
-5. Si tu antivirus sigue bloqueando el `.exe`, usa **`Iniciar.cmd`** con doble clic: hace exactamente lo mismo sin ejecutable compilado.
+5. Si tu antivirus sigue bloqueando el `.exe`, quédate con **`Iniciar.cmd`**: hace exactamente lo mismo sin ejecutable compilado y casi ningún antivirus lo marca.
 6. Solo si has revisado el código, añade una **exclusión de carpeta** en tu antivirus. Nunca desactives la protección en tiempo real.
 
 ### Comprobar que el archivo es el oficial
