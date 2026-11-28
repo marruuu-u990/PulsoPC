@@ -1,0 +1,11 @@
+# Archivos del sistema de Windows
+Thumbs.db
+desktop.ini
+ehthumbs.db
+*.tmp
+*.log
+
+# Editores
+.vscode/
+.idea/
+*.swp

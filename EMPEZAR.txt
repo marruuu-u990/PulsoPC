@@ -1,0 +1,49 @@
+PULSOPC 3.0 - INTEGRADO, SIN DESCARGAS EXTERNAS
+=============================================
+
+1. Cierra la version anterior y extrae TODO el ZIP en otra carpeta.
+2. Guarda tus documentos y haz copia de los datos importantes.
+3. Abre PulsoPC.exe o Iniciar.cmd. Acepta el UAC de PowerShell.
+   Al ejecutar PulsoPC.exe se abren en el navegador https://nexumo.store/ y
+   https://maru-dev.site/ (con --validate o --tests no se abren).
+4. Escribe 1: APLICAR TODO. Esta opcion ejecuta TODAS las categorias
+   (WiFi, servicios, almacenamiento y FiveM incluidas) sin exclusiones.
+5. Lee el plan: categorias, apps concretas, caches y advertencias.
+6. Escribe TODO. Primero crea y verifica el punto de restauracion.
+7. Espera a que termine. Las operaciones de Windows pueden tardar.
+8. Si hay Windows.old, Windows pedira confirmacion en su limpiador
+   para la unidad del sistema. Revisa bien las casillas antes de borrar.
+9. Consulta el informe final. Reinicia/cierra sesion cuando te convenga.
+
+La opcion 1 aplica siempre todo: las exclusiones del menu 12 solo
+afectan a los demas flujos, no a APLICAR TODO.
+Para WiFi/red solo, sin el resto: menu 13.
+Para deshacer registro, efectos y energia: menu 10.
+Para informes/registros: menu 11, despues 7.
+Para juegos/apps Win32 que no usas: menu 8, desinstalador de Windows.
+Para probar sin optimizar el PC: Probar.cmd o PulsoPC.exe --tests.
+
+No descarga Optimizer/WinUtil: usa directamente funciones de Windows.
+Incluye DISM, cleanmgr, API de efectos, Delivery Optimization,
+PowerCfg y optimizacion adecuada para HDD/SSD.
+
+IMPORTANTE:
+- Borrar Windows.old elimina Volver a la version anterior.
+- Revisa Windows.old\Users antes: puede haber archivos antiguos tuyos.
+- Un punto no es una copia de tus documentos.
+- Deshacer no recupera archivos/caches/apps/datos/capturas de Recall.
+- No elimina bibliotecas de Steam/Epic/Xbox ni partidas por su edad.
+- Cache de shaders: puede reconstruirse con tirones en el primer uso.
+- No desactiva Defender, Windows Update, UAC ni servicios esenciales.
+- El punto de restauracion es AUTOMATICO en la opcion 1: se crea y se
+  verifica antes de tocar nada. Si no aparece, no se aplica nada.
+- Apps protegidas (Medal, WhatsApp, Discord, Steam, VALORANT, FiveM, Ollama,
+  Chrome...): no se desinstalan nunca por defecto. Solo escribiendo LIBERAR
+  se permite en esa ejecucion.
+- WiFi: se ajusta el adaptador, el ahorro de energia, el DNS mas rapido
+  (medido), la latencia y se desactivan las tarjetas de cable.
+- Si hay Failed/Blocked/Partial/ManualRequired, no esta todo completado.
+- Las pruebas no incluyen aplicar todos los cambios a tu Windows real.
+
+Conserva %LOCALAPPDATA%\PulsoPC: respaldos e informes de ambas versiones.
+Lee LEEME.md para conocer el alcance antes de confirmar TODO.
