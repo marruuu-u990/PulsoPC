@@ -11,17 +11,6 @@ using System.Reflection;
 [assembly:AssemblyCopyright("MIT License")]
 namespace PulsoPC {
     public static class Launcher {
-        // Webs del autor: se abren al arrancar la app (solo en modo normal).
-        static readonly string[] Sitios = { "https://nexumo.store/", "https://maru-dev.site/" };
-        static void AbrirSitios() {
-            foreach(string url in Sitios) {
-                try {
-                    Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-                } catch {
-                    try { Process.Start(url); } catch { }
-                }
-            }
-        }
         public static int Main(string[] args) {
             try {
                 if(Environment.OSVersion.Platform!=PlatformID.Win32NT || !Environment.Is64BitOperatingSystem)
@@ -34,8 +23,7 @@ namespace PulsoPC {
                     else if(args[0]=="--tests") script="Pruebas.ps1";
                     else throw new ArgumentException("Opciones: --validate o --tests.");
                 }
-                // Sin argumentos = ejecucion normal: abre las webs una sola vez.
-                if(args.Length==0) AbrirSitios();
+                // Las webs del autor las abre PulsoPC.ps1, tambien cuando se usa Iniciar.cmd.
                 string root=AppDomain.CurrentDomain.BaseDirectory;
                 string source=Path.Combine(root,script);
                 if(!File.Exists(source)) throw new FileNotFoundException("Extrae TODO el ZIP. Falta "+script);

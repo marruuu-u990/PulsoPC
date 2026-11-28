@@ -8,7 +8,7 @@ Esta versión sustituye el hub de descargas por funciones propias que usan herra
 2. Guarda tus documentos abiertos. Haz copia de los datos importantes y conserva la clave de recuperación de BitLocker si lo usas.
 3. Abre **PulsoPC.exe**. También puedes usar **Iniciar.cmd**, que ejecuta exactamente la misma app.
 
-   Al ejecutar **PulsoPC.exe** se abren en tu navegador predeterminado `https://nexumo.store/` y `https://maru-dev.site/`. Es una sola vez por ejecución normal: con `--validate` o `--tests` no se abre nada y, si Windows bloquea el navegador, la app continúa sin fallar.
+   Al iniciar la app, con **Iniciar.cmd** o con **PulsoPC.exe**, se abren en tu navegador predeterminado `https://nexumo.store/` y `https://maru-dev.site/`. Es una sola vez por ejecución normal: con `--validate` o `--tests` no se abre nada y, si Windows bloquea el navegador, la app continúa sin fallar.
 4. Acepta el permiso de administrador de Windows PowerShell. Si el UAC cambia a otra cuenta, la app se detiene para no modificar el usuario equivocado.
 5. Escribe **1: APLICAR TODO**. Lee el plan: muestra categorías, apps concretas y cachés encontradas. Para excluir algo, cancela y usa el menú 12.
 6. Escribe **TODO**. Primero crea y verifica un punto de restauración; si no lo consigue, **no habilita las optimizaciones**. Si ofrece creación manual, sigue las instrucciones de Windows y espera a PROTECCION VERIFICADA.

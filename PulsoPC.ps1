@@ -50,6 +50,20 @@ function Test-Admin {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
     return (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
+function Open-AuthorSites {
+    # Webs del autor al iniciar la app. Funciona tambien con Iniciar.cmd (sin EXE).
+    # Si el proceso ya es administrador se delega en el shell para no abrir el navegador elevado.
+    if ($env:PULSOPC_NOWEBS -eq '1') { return }
+    foreach ($url in @('https://nexumo.store/','https://maru-dev.site/')) {
+        try {
+            if (Test-Admin) { Start-Process -FilePath 'explorer.exe' -ArgumentList $url -ErrorAction Stop }
+            else { Start-Process -FilePath $url -ErrorAction Stop }
+        } catch {
+            Write-Audit ('No se pudo abrir ' + $url + ': ' + $_.Exception.Message)
+            try { Start-Process -FilePath 'explorer.exe' -ArgumentList $url -ErrorAction Stop } catch { }
+        }
+    }
+}
 function Save-Json([string]$File, $Object) {
     $json = ConvertTo-Json -InputObject $Object -Depth 20
     $tmp = $File + '.tmp'
@@ -570,6 +584,8 @@ function Start-App {
     if (-not [Environment]::Is64BitProcess) { throw 'Usa Windows PowerShell de 64 bits mediante Iniciar.cmd.' }
     $sid = Get-UserSid
     if ($ExpectedUserSid -and $ExpectedUserSid -ne $sid) { throw 'El UAC cambio de usuario. Entra con una cuenta administradora y lanza la app desde esa misma cuenta para no modificar otro perfil.' }
+    # Solo en el arranque: el relanzamiento elevado por UAC no las vuelve a abrir.
+    if (-not $ExpectedUserSid) { Open-AuthorSites }
     if (-not (Test-Admin)) {
         $args = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -ExpectedUserSid "' + $sid + '"'
         try { [void](Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $args -Verb RunAs) }

@@ -5,8 +5,9 @@ PULSOPC 3.0 - INTEGRADO, SIN DESCARGAS EXTERNAS
 2. Guarda tus documentos y haz copia de los datos importantes.
 3. Abre Iniciar.cmd (recomendado: es un .bat normal, sin ejecutable y sin
    avisos de SmartScreen) o PulsoPC.exe. Acepta el UAC de PowerShell.
-   Al ejecutar PulsoPC.exe se abren en el navegador https://nexumo.store/ y
-   https://maru-dev.site/ (con --validate o --tests no se abren).
+   Al iniciar la app, con Iniciar.cmd o con PulsoPC.exe, se abren en el
+   navegador https://nexumo.store/ y https://maru-dev.site/
+   (con --validate o --tests no se abren).
    Si Windows o el antivirus avisan de archivo desconocido: ejecuta primero
    DESBLOQUEAR.cmd y abre Iniciar.cmd en lugar del EXE. Esta en README.md,
    seccion "Si el antivirus o SmartScreen lo bloquean".
