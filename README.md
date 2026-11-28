@@ -10,6 +10,7 @@ Optimizador de Windows 10/11 en español, **sin instalación y sin descargas ext
 
 1. Descarga el repositorio con el botón **Code → Download ZIP**.
 2. Extrae **todo** en una carpeta nueva (no ejecutes nada desde dentro del ZIP).
+   Si Windows avisa de un archivo desconocido, lee [Si el antivirus o SmartScreen lo bloquean](#si-el-antivirus-o-smartscreen-lo-bloquean).
 3. Ejecuta `PulsoPC.exe` y acepta el aviso de administrador.
 4. Escribe `1` y luego `TODO`.
 
@@ -46,12 +47,39 @@ Estas no se desinstalan nunca por defecto (solo escribiendo `LIBERAR`): Medal, W
 
 Datos locales en `%LOCALAPPDATA%\PulsoPC` (respaldos, informes y registros). Nada se envía a Internet.
 
+## Si el antivirus o SmartScreen lo bloquean
+
+PulsoPC no lleva firma digital comercial (un certificado de firma de código cuesta cientos de euros al año). Sin firma, un `.exe` pequeño que abre PowerShell y cambia servicios y registro encaja con el patrón que los antivirus usan para detectar programas maliciosos. Los avisos habituales son `Trojan:Win32/Wacatac.B!ml`, `HackTool`, `PUA` o "SmartScreen impidió el inicio de una aplicación desconocida".
+
+El código es público y está completo en este repositorio: puedes leer cada línea antes de ejecutarlo.
+
+### Qué hacer, en orden
+
+1. **Extrae todo el ZIP** en una carpeta. Nunca lo ejecutes desde dentro del ZIP.
+2. Ejecuta **`DESBLOQUEAR.cmd`**. Quita la marca de "archivo descargado de Internet" a todos los archivos de la carpeta y con eso desaparecen la mayoría de avisos de SmartScreen.
+3. Si sale **"Windows protegió tu PC"**, pulsa **Más información → Ejecutar de todas formas**.
+4. Si Defender ya lo puso en cuarentena: **Seguridad de Windows → Protección antivirus y contra amenazas → Historial de protección → Acciones → Permitir en el dispositivo**.
+5. Si tu antivirus sigue bloqueando el `.exe`, usa **`Iniciar.cmd`** con doble clic: hace exactamente lo mismo sin ejecutable compilado.
+6. Solo si has revisado el código, añade una **exclusión de carpeta** en tu antivirus. Nunca desactives la protección en tiempo real.
+
+### Comprobar que el archivo es el oficial
+
+```powershell
+Get-FileHash .\PulsoPC.exe -Algorithm SHA256
+```
+
+El resultado debe coincidir con la línea de `PulsoPC.exe` en `SHA256SUMS.txt`. Si no coincide, no lo ejecutes: no es el archivo publicado aquí.
+
+### Ayuda a que deje de marcarse
+
+Reporta el falso positivo a Microsoft en https://www.microsoft.com/en-us/wdsi/filesubmission indicando el archivo `PulsoPC.exe` y que se detecta incorrectamente como amenaza. Cuantos más reportes lleguen, antes deja Defender de marcarlo.
+
 ## Requisitos
 
 - Windows 10/11 de 64 bits (cliente, no Server).
 - Windows PowerShell 5.1 (incluido en Windows).
 - Permisos de administrador.
-- Windows puede mostrar SmartScreen porque el ejecutable no está firmado. El código fuente completo (`PulsoPC.ps1`, `Integrado.ps1`, `Extras-v3.ps1`, `Lanzador.cs`) está en el repositorio para revisarlo.
+- El ejecutable no está firmado, así que SmartScreen o tu antivirus pueden avisar. Mira la sección **Si el antivirus o SmartScreen lo bloquean**: el código fuente completo (`PulsoPC.ps1`, `Integrado.ps1`, `Extras-v3.ps1`, `Lanzador.cs`) está aquí para revisarlo.
 
 ## Desarrollo
 
