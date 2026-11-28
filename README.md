@@ -24,7 +24,7 @@ Optimizador de Windows 10/11 en español, **sin instalación y sin descargas ext
 | Widgets y sugerencias | Quita Widgets/Noticias, anuncios, sugerencias y propuestas de configuración. |
 | Segundo plano | Apps UWP y precarga de Edge; P2P de actualizaciones limitado a la red local. |
 | Modo Juego | Activa Game Mode y desactiva la captura en segundo plano de Game Bar. |
-| **WiFi y red** | Modo de radio al máximo, roaming fijo, USB 3.0, sin ahorro de energía, métrica preferente, NetBIOS y Nagle off, QoS sin reserva, perfil `Games` de alta prioridad y **DNS medido y fijado al más rápido**. No toca las tarjetas de cable: el Ethernet sigue funcionando. |
+| **WiFi y red** | Modo de radio al máximo, USB 3.0, sin ahorro de energía del adaptador, métrica preferente, Nagle off, QoS sin reserva, perfil `Games` de alta prioridad y **DNS medido y fijado al más rápido**. Solo mejoras: no desactiva roaming, NetBIOS, el adaptador ni ninguna otra función de red. No toca las tarjetas de cable: el Ethernet sigue funcionando. |
 | **Servicios** | Deshabilita telemetría, indexado, SysMain, informes de error, mapas, demo, registro remoto y cartera. Nunca Defender, Firewall, Windows Update, UAC ni drivers. |
 | **Almacenamiento** | Pagefile a 8 GB, almacenamiento reservado desactivado y papelera vaciada. |
 | **FiveM / GTA V** | Vacía las cachés de servidores, crashes y logs (se re-descargan al entrar). |

@@ -55,11 +55,11 @@ No quita Microsoft Store, Edge, OneDrive, WebView2, Fotos, Calculadora, Xbox/Gam
 Categoría `Wifi` del plan (y opción **13** del menú para aplicarla sola). Trabaja sobre el adaptador WiFi del equipo, no sobre el router:
 
 - **Modo de radio al máximo** según lo que exponga el driver: 5 GHz `a/n/ac/ax` y 2.4 GHz `b/g/n/ax`.
-- **Roaming fijado en Disable**: la tarjeta no escanea ni salta a otro punto de acceso, que es una causa habitual de microcortes.
+- **Roaming intacto**: no se desactiva. La tarjeta sigue pudiendo cambiar de punto de acceso como siempre.
 - **USB 3.0 forzado** y **WMM/QoS activo** cuando el driver lo ofrece.
 - **Sin ahorro de energía**: modo de ahorro del adaptador y suspensión selectiva USB desactivados (AC y batería) y `PnPCapabilities=24` para que Windows no pueda apagar la tarjeta.
 - **Métrica 10** en la interfaz: el WiFi manda sobre adaptadores virtuales.
-- **NetBIOS fuera** y **Nagle off / ACK inmediato** en la clave de esa interfaz.
+- **Nagle off / ACK inmediato** en la clave de esa interfaz. NetBIOS se deja tal como está.
 - **QoS sin reserva**, `NetworkThrottlingIndex` desactivado, `SystemResponsiveness=0` y perfil de tareas `Games` con GPU Priority 8. Esto es lo que se puede hacer **en local**; servicios como ExitLag enrutan tu tráfico por sus propios nodos y una app local no puede replicarlo.
 - **DNS medido**: prueba Cloudflare, Quad9 y Google con consultas reales y fija el más rápido con su secundario. Guarda el DNS anterior y vuelve a DHCP si estaba automático.
 - **Tarjetas de cable intactas**: el modo WiFi no desactiva el Ethernet ni ningún otro adaptador. Si una versión anterior (3.0 inicial) desactivó el cable, el paso de la opción 1 y el menú 10 lo vuelven a activar.

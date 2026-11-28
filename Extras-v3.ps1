@@ -127,7 +127,6 @@ function Get-WifiAdapter {
 
 function Get-WifiDesiredProps {
     return @(
-        @{ Keyword='RegROAMSensitiveLevel'; Value=127; Text='Roaming desactivado (no salta de punto de acceso)' },
         @{ Keyword='WifiProtocol_5g'; Value='IEEE 802.11a/n/ac/ax'; Text='5 GHz en modo maximo' },
         @{ Keyword='WifiProtocol_2g'; Value='IEEE 802.11b/g/n/ax'; Text='2.4 GHz en modo maximo' },
         @{ Keyword='ForcedUsbMode'; Value='USB 3.0'; Text='USB 3.0 forzado (mas ancho de banda)' },
@@ -288,14 +287,12 @@ function Invoke-WifiStack {
         } catch { $failed += ('metrica: ' + $_.Exception.Message) }
     }
 
-    # NetBIOS fuera: menos broadcast en la red domestica.
+    # Solo latencia: no se toca el roaming, ni NetBIOS, ni el estado del adaptador.
     $guid = $null
     try { $guid = (Get-NetAdapter -Name $name -ErrorAction Stop).InterfaceGuid } catch { $guid = $null }
     if (-not $guid) { $failed += 'no se pudo leer el GUID de la interfaz' }
     if ($guid) {
         $ifKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $guid
-        $r = Set-ExtraRegSafe $ifKey 'NetbiosOptions' 'DWord' 2
-        if ($r) { $failed += $r } else { $done += 'NetBIOS desactivado' }
         # Nagle off y ACK inmediato (misma clave de interfaz).
         $r1 = Set-ExtraRegSafe $ifKey 'TcpAckFrequency' 'DWord' 1
         $r2 = Set-ExtraRegSafe $ifKey 'TCPNoDelay' 'DWord' 1
