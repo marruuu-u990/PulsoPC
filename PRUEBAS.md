@@ -1,12 +1,12 @@
 # Verificacion de PulsoPC 4.0
 
-Resultado: **127/127 correctas, 0 fallos**.
+Resultado: **128/128 correctas, 0 fallos**.
 Windows PowerShell 5.1.26100.10068. Fecha de la ultima ejecucion: 2026-12-06 (bateria 4.0).
 
 ## Realizado
 
 - Sintaxis y carga de los scripts con Windows PowerShell 5.1, incluidos los cuatro modulos de 3.3 (`Rendimiento.ps1`, `Controladores.ps1`, `Red.ps1`, `Inicio.ps1`) y los ocho de 4.0 (`Procesos.ps1`, `Salud.ps1`, `Fabricantes.ps1`, `Plataforma.ps1`, `Gaming.ps1`, `Limpieza.ps1`, `Perfiles.ps1`, `Correlacion.ps1`), ademas del diagnostico DPC/ISR.
-- 26 casos nuevos de 4.0: alcance del plan y perfil guardado, plan de servicios por disco/RAM, clasificacion de servicios y procesos, lectura de DISM, analisis de eventos, pagefile sin tamano universal, DNS comparado, TCP sin ajustes universales, estadisticas y comparacion por mediana con variabilidad, correlacion (no causalidad), reversion de un solo ajuste, guia de BIOS, RAM, almacenamiento, perfiles de GPU, gaming, ocho perfiles inteligentes, compatibilidad por hardware, perfil profundo con siete estados y funciones de Windows sin usar.
+- 27 casos nuevos de 4.0 (incluye comprobar que el alcance de APLICAR TODO nombra las 9 opciones que no ejecuta): alcance del plan y perfil guardado, plan de servicios por disco/RAM, clasificacion de servicios y procesos, lectura de DISM, analisis de eventos, pagefile sin tamano universal, DNS comparado, TCP sin ajustes universales, estadisticas y comparacion por mediana con variabilidad, correlacion (no causalidad), reversion de un solo ajuste, guia de BIOS, RAM, almacenamiento, perfiles de GPU, gaming, ocho perfiles inteligentes, compatibilidad por hardware, perfil profundo con siete estados y funciones de Windows sin usar.
 - Compilacion de EfectosWindows.cs sin ejecutar sus setters reales.
 - Compilacion del lanzador PulsoPC.exe y ejecucion real de --validate, con codigo de salida 0 y sin optimizaciones.
 - Compilacion y pruebas reales del limpiador por handles sobre archivos CREADOS PARA LAS PRUEBAS: normales, recientes/ocupados, junctions y enlaces duros.
@@ -128,7 +128,7 @@ PulsoPC.exe es un lanzador propio de 6144 bytes, sin firma Authenticode. No incl
 96. PASS: Hardware profile and decisions fit a laptop without WiFi
 97. PASS: New modules contain no downloader or remote execution
 98. PASS: Live WiFi, service and storage steps are simulated, never applied
-99. PASS: Pagefile is written on the Windows drive, not a fixed C:\
+99. PASS: Pagefile is written on the Windows drive, not a fixed C:
 100. PASS: Registry writes are verified by value, not only by presence
 101. PASS: Before/after diagnostics compare only shared metrics
 102. PASS: Version 4.0.0 is declared and every module loads
@@ -136,27 +136,28 @@ PulsoPC.exe es un lanzador propio de 6144 bytes, sin firma Authenticode. No incl
 104. PASS: New modules contain no downloader or remote execution
 105. PASS: APLICAR TODO honours the saved profile exclusions
 106. PASS: Plan scope lists runs, exclusions and manual work separately
-107. PASS: Service plan never disables SysMain or Windows Search on an HDD
-108. PASS: Service plan makes SysMain and Search manual on an SSD with enough RAM
-109. PASS: Service and process classification never guesses in favour of disabling
-110. PASS: Integrity decision reads DISM output instead of assuming
-111. PASS: Event analysis does not call one event a defective component
-112. PASS: Pagefile decision never applies a fixed universal size
-113. PASS: DNS is not changed when it already resolves well
-114. PASS: Universal TCP tweaks are omitted and packet loss is diagnosed
-115. PASS: Performance statistics use median and variability
-116. PASS: Metric comparison needs more than noise to declare a worsening
-117. PASS: Correlations are presented as correlation, not as proven cause
-118. PASS: A single adjustment can be reverted without touching the rest
-119. PASS: BIOS guide uses measured RAM speed and never claims to write UEFI
-120. PASS: RAM recommendations detect XMP off and never clean memory
-121. PASS: Storage recommendations protect data and reactivate only TRIM
-122. PASS: GPU profiles differ per use and stay manual
-123. PASS: Gaming decisions protect security and keep capture when recording exists
-124. PASS: Smart profiles exist and only enable their own categories
-125. PASS: Profile compatibility removes WiFi and warns about laptops
-126. PASS: Deep profile and seven-state decisions cover unavailable hardware
-127. PASS: Unused Windows features never include Store, Defender or Update
+107. PASS: Plan scope names every menu option that APLICAR TODO does not run
+108. PASS: Service plan never disables SysMain or Windows Search on an HDD
+109. PASS: Service plan makes SysMain and Search manual on an SSD with enough RAM
+110. PASS: Service and process classification never guesses in favour of disabling
+111. PASS: Integrity decision reads DISM output instead of assuming
+112. PASS: Event analysis does not call one event a defective component
+113. PASS: Pagefile decision never applies a fixed universal size
+114. PASS: DNS is not changed when it already resolves well
+115. PASS: Universal TCP tweaks are omitted and packet loss is diagnosed
+116. PASS: Performance statistics use median and variability
+117. PASS: Metric comparison needs more than noise to declare a worsening
+118. PASS: Correlations are presented as correlation, not as proven cause
+119. PASS: A single adjustment can be reverted without touching the rest
+120. PASS: BIOS guide uses measured RAM speed and never claims to write UEFI
+121. PASS: RAM recommendations detect XMP off and never clean memory
+122. PASS: Storage recommendations protect data and reactivate only TRIM
+123. PASS: GPU profiles differ per use and stay manual
+124. PASS: Gaming decisions protect security and keep capture when recording exists
+125. PASS: Smart profiles exist and only enable their own categories
+126. PASS: Profile compatibility removes WiFi and warns about laptops
+127. PASS: Deep profile and seven-state decisions cover unavailable hardware
+128. PASS: Unused Windows features never include Store, Defender or Update
 
 ## Reproducir
 

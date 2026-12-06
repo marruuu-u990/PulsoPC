@@ -20,7 +20,7 @@ Optimizador y diagnosticador de Windows 10/11 en español, **sin instalación y 
 
 ## Novedades de 4.0
 
-- **APLICAR TODO respeta el perfil:** muestra exactamente qué se ejecuta, qué está excluido y qué requiere intervención manual. Una categoría excluida no se ejecuta nunca.
+- **APLICAR TODO respeta el perfil:** muestra exactamente qué se ejecuta, qué está excluido y qué requiere intervención manual. Una categoría excluida no se ejecuta nunca. El plan son **25 pasos automáticos** en 18 categorías; las opciones 22–30 del menú son herramientas sueltas (diagnóstico, BIOS/GPU manual y reversión) y no forman parte de él, cosa que la propia pantalla indica.
 - **Corrección de mediciones:** comparación por mediana con tolerancia basada en la variabilidad; nunca declara empeoramiento por una sola muestra ruidosa. La opción 30 detecta correlaciones entre ajustes y empeoramientos y permite revertir un ajuste concreto.
 - **Red sin dogmas:** no se aplican TCPNoDelay, TcpAckFrequency ni NetworkThrottlingIndex por suponer una mejora. Primero se mide latencia, jitter, pérdida y DNS; si no hay evidencia, se omite.
 - **Servicios con criterio:** SysMain y Windows Search ya no se desactivan en bloque. Se analizan disco, RAM, tipo de equipo y uso, y quedan como decisión manual.

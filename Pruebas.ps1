@@ -1105,6 +1105,17 @@ Test-Case 'Plan scope lists runs, exclusions and manual work separately' {
     Assert-True (@($scope.Runs) -notcontains 'Servicios innecesarios de Windows') 'An excluded category appears as runnable.'
     Assert-True (@($scope.Manual | Where-Object { $_ -match 'BIOS' }).Count -ge 1) 'Manual BIOS guidance missing.'
 }
+Test-Case 'Plan scope names every menu option that APLICAR TODO does not run' {
+    $p=Get-V2Profile
+    $scope=Get-PlanScope $p
+    Assert-True (@($scope.OutsideOptions).Count -eq 9) 'The options outside APLICAR TODO were not listed.'
+    $text=@($scope.Manual) -join ' '
+    foreach($n in 22..30){ Assert-True ($text -match ('Opcion '+$n+' ')) ('Option '+$n+' is not explained as manual work.') }
+    $plan=New-IntegratedPlan $p
+    $steps=@(Get-IntegratedSteps $plan).Count
+    Assert-True ($steps -ge 25) ('The default plan has only '+$steps+' steps.')
+    Assert-True ($steps -lt 30) 'The plan counts menu entries that are not automatic steps.'
+}
 Test-Case 'Service plan never disables SysMain or Windows Search on an HDD' {
     $plan=@(Get-ServiceTuningPlan -StorageType 'HDD' -RamGB 16 -IsLaptop $false)
     $sysmain=@($plan | Where-Object { $_.Service -eq 'SysMain' })[0]

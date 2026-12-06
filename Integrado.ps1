@@ -525,13 +525,18 @@ function Get-PlanScope($Profile){
         if(-not $label){$label=$prop.Name}
         if($prop.Value -eq $true){$runs+=$label}else{$excluded+=$label}
     }
-    $manual+=@('BIOS/UEFI (XMP/EXPO, Resizable BAR, PBO): se revisa en la BIOS con la guia de la opcion 25.')
-    $manual+=@('GPU (energia, G-SYNC, Anti-Lag): se ajusta en el panel oficial desde la opcion 24.')
-    $manual+=@('Servicios SysMain y Windows Search: solo se proponen con evidencia de hardware y decision propia.')
-    $manual+=@('Papelera, Windows.old y caches de juegos: requieren confirmacion aparte; no se vacian solas.')
-    return [pscustomobject]@{ Runs=@($runs); Excluded=@($excluded); Manual=@($manual) }
+    $manual+=@('Opcion 22 Procesos: APLICAR TODO solo desactiva servicios PRESCINDIBLE; el resto se elige uno a uno.')
+    $manual+=@('Opcion 23 Salud: SFC y RestoreHealth piden confirmacion aparte (DISM de componentes si entra en el plan).')
+    $manual+=@('Opcion 24 GPU NVIDIA/AMD/Intel: no hay API oficial; se ajusta en el panel con la guia.')
+    $manual+=@('Opcion 25 BIOS/UEFI y XMP/EXPO: se configura en la BIOS; la app muestra el valor actual y la guia.')
+    $manual+=@('Opcion 26 Gaming: TODO activa Modo Juego y quita la captura; perfiles por juego y VRR se eligen a mano.')
+    $manual+=@('Opcion 27 Red avanzada: TODO mide; no aplica TCP universal ni cambios de adaptador sin evidencia.')
+    $manual+=@('Opcion 28 Limpieza: las caches entran en el plan; la papelera y los archivos de apps abiertas piden confirmacion.')
+    $manual+=@('Opcion 29 Perfiles: elegir otro perfil cambia las categorias que ejecuta APLICAR TODO.')
+    $manual+=@('Opcion 30 Correlacion/reversion: medir otra vez y revertir un ajuste concreto son acciones tuyas.')
+    return [pscustomobject]@{ Runs=@($runs); Excluded=@($excluded); Manual=@($manual); OutsideOptions=@(22..30) }
 }
-function Show-PlanScope($Profile){
+function Show-PlanScope($Profile,$Plan){
     $scope=Get-PlanScope $Profile
     Write-Info 'ALCANCE EXACTO DEL PLAN (el perfil del menu 12 manda)'
     Write-Host '  SE EJECUTA:' -ForegroundColor Green
@@ -540,6 +545,11 @@ function Show-PlanScope($Profile){
         Write-Host '  EXCLUIDO (no se ejecutara):' -ForegroundColor DarkGray
         foreach($r in @($scope.Excluded)){Write-Host ('    - '+$r) -ForegroundColor DarkGray}
     } else { Write-Host '  No hay categorias excluidas.' -ForegroundColor DarkGray }
+    if($Plan){
+        $steps=@(Get-IntegratedSteps $Plan).Count
+        Write-Host ('  COBERTURA: '+$steps+' pasos automaticos en '+@($scope.Runs).Count+' categorias activas.') -ForegroundColor Cyan
+        Write-Host ('  El menu tiene 30 opciones: las 22-30 son herramientas sueltas (diagnostico, BIOS/GPU manual y reversion) y no se ejecutan solas.') -ForegroundColor Cyan
+    }
     Write-Host '  REQUIERE TU INTERVENCION (no automatizable o delicado):' -ForegroundColor Yellow
     foreach($r in @($scope.Manual)){Write-Host ('    ! '+$r) -ForegroundColor Yellow}
     return $scope
@@ -549,6 +559,9 @@ function Show-IntegratedPreview($Plan){
     Write-Info 'PLAN TODO EN UNO - no se ha aplicado nada todavia'
     Write-Host ('Windows: '+$Plan.Capabilities.Build+'.'+$Plan.Capabilities.UBR+' / '+$Plan.Capabilities.Edition)
     foreach($prop in $p.PSObject.Properties){if($prop.Name -ne 'Schema'){Write-Host ('  '+$script:ProfileLabels[$prop.Name]+': '+$prop.Value)}}
+    $stepCount=@(Get-IntegratedSteps $Plan).Count
+    Write-Host ('PASOS AUTOMATICOS: '+$stepCount+'. Se ejecutan en orden con progreso [n/'+$stepCount+'] y se pueden reanudar.') -ForegroundColor Cyan
+    Write-Host 'Las opciones 22-30 son herramientas sueltas (diagnostico, BIOS/GPU manual y reversion): APLICAR TODO no las ejecuta.' -ForegroundColor DarkGray
     if($Plan.Apps.Count){Write-Warn 'Se DESINSTALARAN estas apps del usuario actual (pueden perder datos):';$Plan.Apps | ForEach-Object {Write-Host ('  '+$_.Name)}}
     else {Write-Host 'No hay apps de la lista permitida que quitar.'}
     $total=0L;foreach($row in $Plan.CachePreview){$total+=$row.Bytes;Write-Host ('  Cache: '+$row.Target.Name+' | '+@($row.Files).Count+' archivos | '+[math]::Round($row.Bytes/1MB,1)+' MB | '+$row.State)}
@@ -656,7 +669,7 @@ function Invoke-AllInOne {
     $saved=Get-V2Profile
     $plan=New-IntegratedPlan $saved
     Write-Info 'APLICAR TODO: ejecuta las categorias ACTIVAS del perfil guardado (menu 12). Las excluidas NO se ejecutan.'
-    [void](Show-PlanScope $saved)
+    [void](Show-PlanScope $saved $plan)
     Show-IntegratedPreview $plan
     if(-not (Confirm-Word 'TODO ejecutara las categorias activas mostradas, creara primero proteccion y puede borrar datos de forma permanente. Confirma SOLO si has revisado el plan y guardado lo importante.' 'TODO')){return}
     if(-not $script:Session){Prepare-Protection -AlreadyConfirmed}
@@ -737,7 +750,8 @@ function Show-Menu {
     Write-Host '================================================================' -ForegroundColor Cyan
     if($script:Session -and $script:Session.Status -eq 'Protected'){Write-Host 'Proteccion creada; se comprueba antes de cada paso.' -ForegroundColor Green}else{Write-Warn 'Los cambios crearan primero un punto verificado. Sin el, se bloquean.'}
     Write-Host ''
-    Write-Host '  1  APLICAR TODO: TODO (rendimiento, WiFi, servicios, limpieza, apps, IA)'
+    Write-Host '  1  APLICAR TODO: 18 categorias del perfil (25 pasos automaticos)'
+    Write-Host '     Las opciones 22-30 son herramientas sueltas: no forman parte de APLICAR TODO' -ForegroundColor DarkGray
     Write-Host '  2  Diagnostico del PC y comparacion antes/despues'
     Write-Host '  3  Eliminar animaciones y efectos de Windows'
     Write-Host '  4  Widgets, sugerencias y apps en segundo plano'

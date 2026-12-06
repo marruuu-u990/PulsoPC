@@ -1,9 +1,9 @@
 {
     "AppVersion":  "4.0.0",
     "PowerShell":  "5.1.26100.10068",
-    "Date":  "2026-12-06T14:03:21.9421421+01:00",
-    "Total":  127,
-    "Passed":  127,
+    "Date":  "2026-12-06T14:18:09.3715422+01:00",
+    "Total":  128,
+    "Passed":  128,
     "Failed":  0,
     "Tests":  [
                   {
@@ -533,6 +533,11 @@
                   },
                   {
                       "Name":  "Plan scope lists runs, exclusions and manual work separately",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Plan scope names every menu option that APLICAR TODO does not run",
                       "Passed":  true,
                       "Error":  null
                   },

@@ -17,7 +17,9 @@ Si ya conocías la 3.3: **APLICAR TODO ahora respeta el perfil del menú 12**, l
 7. La app ejecuta los pasos aplicables y guarda un informe. Si hay Windows.old en la unidad de Windows, abrirá la limpieza de **esa unidad** para que confirmes el borrado en la ventana de Microsoft.
 8. Cuando termine, revisa el informe. Cierra sesión o reinicia cuando te venga bien para los cambios que lo necesiten. No se reinicia ni se cierran apps a la fuerza.
 
-**APLICAR TODO** es una secuencia integrada, no una promesa de que todos los PCs admitan todos los ajustes. Desde 4.0 la opción 1 usa **el perfil guardado del menú 12**: antes de pedir `TODO` muestra tres listas separadas (lo que se ejecuta, lo que está excluido y lo que requiere intervención manual) y **no ejecuta una categoría excluida**. Las opciones no presentes se omiten y los errores se muestran: no se marca todo como completado cuando hay fallos.
+**APLICAR TODO** es una secuencia integrada, no una promesa de que todos los PCs admitan todos los ajustes. Desde 4.0 la opción 1 usa **el perfil guardado del menú 12**: antes de pedir `TODO` muestra tres listas separadas (lo que se ejecuta, lo que está excluido y lo que requiere intervención manual), la cobertura exacta (25 pasos automáticos en las 18 categorías) y **no ejecuta una categoría excluida**.
+
+El menú tiene 30 opciones, pero no todas son «aplicar»: las **22–30** son herramientas sueltas (análisis de procesos, salud, paneles de GPU, BIOS, gaming, limpieza con vista previa, perfiles y reversión) y la propia opción 1 dice por qué no se ejecutan solas. Metidos en `APLICAR TODO` solo entran sus equivalentes automáticos y reversibles: servicios prescindibles, caches, DISM de componentes, TRIM, Modo Juego, WiFi medido y las mediciones inicial y final. Las opciones no presentes se omiten y los errores se muestran: no se marca todo como completado cuando hay fallos.
 
 ## Qué incluye la secuencia por defecto
 
