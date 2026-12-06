@@ -1,6 +1,8 @@
-# PulsoPC 2.0: optimización integrada, sin descargas externas
+# PulsoPC 4.0: diagnóstico avanzado y optimización basada en mediciones, sin descargas externas
 
-Esta versión sustituye el hub de descargas por funciones propias que usan herramientas y APIs de Windows. No descarga Optimizer, WinUtil, scripts, presets ni ejecutables de Internet. No necesita Git, Python, Visual Studio o .NET SDK.
+Esta versión añade el motor de siete estados, análisis de procesos y servicios, herramientas de Microsoft, módulos de NVIDIA/AMD/Intel, BIOS/UEFI, RAM, SSD, gaming, red medida, limpieza con vista previa, perfiles inteligentes y correlación con reversión selectiva, además de todo lo que ya existía. No descarga Optimizer, WinUtil, scripts, presets ni ejecutables de Internet. No necesita Git, Python, Visual Studio o .NET SDK.
+
+Si ya conocías la 3.3: **APLICAR TODO ahora respeta el perfil del menú 12**, la red ya no aplica ajustes TCP universales, SysMain y Windows Search no se desactivan solos, la papelera no se vacía automáticamente y el pagefile no se fija a 8 GB.
 
 ## Abrir y aplicar todo
 
@@ -15,7 +17,7 @@ Esta versión sustituye el hub de descargas por funciones propias que usan herra
 7. La app ejecuta los pasos aplicables y guarda un informe. Si hay Windows.old en la unidad de Windows, abrirá la limpieza de **esa unidad** para que confirmes el borrado en la ventana de Microsoft.
 8. Cuando termine, revisa el informe. Cierra sesión o reinicia cuando te venga bien para los cambios que lo necesiten. No se reinicia ni se cierran apps a la fuerza.
 
-**APLICAR TODO** es una secuencia integrada, no una promesa de que todos los PCs admitan todos los ajustes. La opción 1 construye el plan con **todas las categorías** del perfil por defecto, de modo que una exclusión guardada en `perfil-v2.json` no puede dejar nada fuera; el menú 12 afecta a los demás flujos. Las opciones no presentes se omiten y los errores se muestran: no se marca todo como completado cuando hay fallos.
+**APLICAR TODO** es una secuencia integrada, no una promesa de que todos los PCs admitan todos los ajustes. Desde 4.0 la opción 1 usa **el perfil guardado del menú 12**: antes de pedir `TODO` muestra tres listas separadas (lo que se ejecuta, lo que está excluido y lo que requiere intervención manual) y **no ejecuta una categoría excluida**. Las opciones no presentes se omiten y los errores se muestran: no se marca todo como completado cuando hay fallos.
 
 ## Qué incluye la secuencia por defecto
 
@@ -58,23 +60,23 @@ Categoría `Wifi` del plan (y opción **13** del menú para aplicarla sola). Tra
 - **Roaming intacto**: no se desactiva. La tarjeta sigue pudiendo cambiar de punto de acceso como siempre.
 - **USB 3.0 forzado** y **WMM/QoS activo** cuando el driver lo ofrece.
 - **Sin ahorro de energía**: modo de ahorro del adaptador y suspensión selectiva USB desactivados (AC y batería) y `PnPCapabilities=24` para que Windows no pueda apagar la tarjeta.
-- **Métrica 10** en la interfaz: el WiFi manda sobre adaptadores virtuales.
-- **Nagle off / ACK inmediato** en la clave de esa interfaz. NetBIOS se deja tal como está.
-- **QoS sin reserva**, `NetworkThrottlingIndex` desactivado, `SystemResponsiveness=0` y perfil de tareas `Games` con GPU Priority 8. Esto es lo que se puede hacer **en local**; servicios como ExitLag enrutan tu tráfico por sus propios nodos y una app local no puede replicarlo.
-- **DNS medido**: prueba Cloudflare, Quad9 y Google con consultas reales y fija el más rápido con su secundario. Guarda el DNS anterior y vuelve a DHCP si estaba automático.
+- **Sin métrica forzada**: la interfaz se deja como está salvo que exista un problema medido. Forzar la métrica puede enviar tráfico por el adaptador equivocado.
+- **Sin ajustes TCP universales (corregido en 4.0)**: `TCPNoDelay`, `TcpAckFrequency`, `NetworkThrottlingIndex` y `SystemResponsiveness` ya no se aplican por suponer una mejora. Se mide la puerta de enlace (mínimo, media, máximo, jitter y pérdida): con pérdida o jitter alto se diagnostica la señal o el router; si no hay problema, se omite. Nagle/ACK queda como acción manual y explícita, con su original guardado.
+- **QoS y prioridad de juegos**: solo se informan. No se fuerza una reserva de ancho de banda ni un perfil de tareas sin evidencia. Servicios como ExitLag enrutan tu tráfico por sus propios nodos y una app local no puede replicarlo.
+- **DNS medido y comparado**: prueba Cloudflare, Quad9 y Google con consultas reales y mide el DNS actual. Solo lo cambia si el actual tarda más de 80 ms y el mejor mejora más del 30%; si ya resuelve bien, lo deja. Guarda el DNS anterior y vuelve a DHCP si estaba automático.
 - **Tarjetas de cable intactas**: el modo WiFi no desactiva el Ethernet ni ningún otro adaptador. Si una versión anterior (3.0 inicial) desactivó el cable, el paso de la opción 1 y el menú 10 lo vuelven a activar.
 
 Si el driver no expone una opción, se informa y se continúa. Todo se revierte desde el menú 10.
 
-### Servicios innecesarios (nuevo en 3.0)
+### Servicios: decisión según hardware (corregido en 4.0)
 
-Deshabilita `DiagTrack`, `dmwappushservice`, `WSearch`, `SysMain`, `WerSvc`, `MapsBroker`, `RetailDemo`, `RemoteRegistry` y `WalletService`, guardando el modo original de cada uno. **No toca** Defender, Firewall, Windows Update, UAC, drivers ni los servicios de Xbox (para no romper Game Pass o juegos de Store).
+El plan automático solo deshabilita `DiagTrack`, `dmwappushservice`, `WerSvc`, `MapsBroker`, `RetailDemo`, `RemoteRegistry` y `WalletService`, guardando el modo original de cada uno. **`SysMain` y `WSearch` ya no se desactivan en bloque**: con HDD se omiten porque aportan caché e índice; con SSD quedan como decisión manual en la opción 22, con el disco y la RAM a la vista. **No toca** Defender, Firewall, Windows Update, UAC, drivers ni los servicios de Xbox (para no romper Game Pass o juegos de Store). La opción 22 permite elegir caso por caso y revertir cada servicio.
 
-### Almacenamiento (nuevo en 3.0)
+### Almacenamiento (corregido en 4.0)
 
-- Archivo de paginación a **8 GB** (se aplica al reiniciar).
-- **Almacenamiento reservado de Windows** desactivado.
-- **Papelera vaciada**: es irreversible, no la recupera el deshacer.
+- **Archivo de paginación**: no se aplica un tamaño fijo universal. Se decide con RAM, espacio libre y configuración actual; por defecto no se toca y se explica el motivo.
+- **Almacenamiento reservado de Windows** desactivado (reversible).
+- **Papelera**: ya **no se vacía automáticamente**. Es una acción aparte, con tamaño y confirmación, en la opción 28. Sigue siendo irreversible.
 
 ### FiveM / GTA V (nuevo en 3.0)
 
@@ -119,7 +121,7 @@ Las apps de la lista opcional, incluido Solitario, sí pueden quitarse bajo el p
 ## Menú
 
 1. Aplicar todo: perfil integrado y plan previo.
-2. Diagnóstico del PC, solo lectura.
+2. Diagnóstico del PC, solo lectura: guarda la medición y la compara con la anterior (RAM y disco libres, servicios, procesos e inicio).
 3. Efectos visuales y animaciones.
 4. Widgets, sugerencias y segundo plano.
 5. Selección individual de apps opcionales de Microsoft.
@@ -131,6 +133,23 @@ Las apps de la lista opcional, incluido Solitario, sí pueden quitarse bajo el p
 11. Herramientas Windows, restauración y carpeta de informes.
 12. Activar/desactivar categorías del próximo TODO. Guardar el perfil no modifica Windows.
 13. WiFi y red: adaptador, energía, DNS medido y latencia. No toca el cable.
+14. Windows limpio: sugerencias, anuncios, historial de actividad, búsqueda web y tareas de telemetría, con informe propio.
+15. Inventario de hardware y recomendaciones: CPU, GPU, RAM, placa/BIOS, discos con SMART, red, dispositivos con error y qué se va a aplicar, omitir o dejar como propuesta manual.
+16. Diagnóstico de rendimiento: mide CPU, RAM, discos, GPU y arranque cuando Windows lo permite, y guarda una línea base para comparar después. Cada dato indica si está medido, no disponible o no compatible.
+17. Diagnóstico de controladores: dispositivos con error, código de Windows, gravedad, versión y enlace oficial del fabricante. No descarga ni instala controladores.
+18. Diagnóstico de red: estado y velocidad de los adaptadores, IP, DNS, latencia, pérdida de paquetes y resolución. No cambia DNS, MTU ni parámetros TCP.
+19. Análisis del inicio de Windows: clasifica elementos de registro y tareas en ESENCIAL, RECOMENDADO, OPCIONAL, PRESCINDIBLE o DESCONOCIDO. Solo desactiva prescindibles, guardando el original para el menú 10.
+20. Diagnóstico avanzado DPC/ISR: detecta si WPR, WPA o LatencyMon están instalados y explica el procedimiento y sus fuentes oficiales. No descarga nada ni inventa mediciones.
+21. Comparación de rendimiento antes/después: repite la medición y compara con la línea base. Solo declara mejora si dos o más métricas mejoran y ninguna empeora.
+22. Procesos, servicios, tareas y apps UWP en segundo plano: clasificación ESENCIAL/RECOMENDADO/OPCIONAL/PRESCINDIBLE/DESCONOCIDO, firmas, consumo y desactivación reversible solo de lo prescindible.
+23. Herramientas Microsoft y salud del sistema: DISM CheckHealth, Defender, discos, errores de los últimos 7 días (BSOD, WHEA, disco, gráficos) y reparación SFC/DISM con confirmación.
+24. Fabricantes: NVIDIA, AMD e Intel. Detecta GPU, driver, VRAM y software oficial; guías por perfil y preferencias por aplicación. No escribe registro inventado ni instala drivers.
+25. BIOS/UEFI, RAM y SSD/NVMe: diagnóstico de placa y guía concreta para XMP/EXPO, Resizable BAR, PBO, SMT, Secure Boot y TPM; RAM/pagefile; SMART, TRIM y firmware.
+26. Gaming: perfil GAMING/EQUILIBRADO/TRABAJO/BAJO CONSUMO, pantalla, captura y avisos honestos. No promete FPS ni desactiva seguridad.
+27. Red avanzada: propiedades del adaptador, latencia, jitter, pérdida y DNS medido; decisión TCP con evidencia, sin ajustes universales.
+28. Limpieza profunda y funciones de Windows sin usar: vista previa con ruta, tamaño, propietario, riesgo y recuperabilidad; papelera con confirmación.
+29. Perfiles inteligentes y automatización por hardware: ocho perfiles y propuestas por fabricante, aplicando solo lo compatible.
+30. Correlación, benchmark y reversión selectiva: tres muestras, mediana y variabilidad, correlaciones con empeoramientos y reversión de un ajuste concreto.
 0. Salir.
 
 ## Protección, deshacer e informes
@@ -148,6 +167,13 @@ Datos en **`%LOCALAPPDATA%\PulsoPC`**:
 - `native-*.out.log` / `.err.log`: registros de herramientas Windows.
 - `registro-*.log`: actividad y errores.
 - `perfil-v2.json`: categorías activas de TODO.
+- `diagnostico-*.json`: mediciones de la opción 2 para comparar antes y después de optimizar.
+- `INVENTARIO-*.json`: último inventario de hardware y software de la opción 15.
+- `RENDIMIENTO-BASE.json` y `RENDIMIENTO-*.json`: línea base y mediciones de las opciones 16 y 21.
+- `CONTROLADORES-*.json`, `RED-*.json` e `INICIO-*.json`: informes de las opciones 17, 18 y 19.
+- `WINDOWS_DEBLOAT_REPORT.txt`: informe del módulo Windows limpio con valores originales y reversión.
+- `estado-fases.json`: pasos completados, para continuar una ejecución interrumpida tras reiniciar.
+- `Tareas\*.xml`: copia de las tareas programadas antes de deshabilitarlas.
 - `*.json.previous`: copia anterior al reemplazo atómico de un JSON.
 - `restore-frequency-recovery.json` / `cleanmgr-recovery.json`: recuperación de ajustes temporales, no recuperación de archivos borrados. Si sigue activo un proceso cleanmgr tras una interrupción, la app no recupera su perfil hasta que termine/cierres la ventana.
 
@@ -162,6 +188,8 @@ El lanzador usa `ExecutionPolicy Bypass` solo en ese proceso, no cambia la polí
 **Si el antivirus lo bloquea** (lo más habitual: `Trojan:Win32/Wacatac.B!ml`, `HackTool`, `PUA` o el aviso de SmartScreen de aplicación desconocida), es por falta de firma digital: un EXE pequeño sin certificado que abre PowerShell y ajusta servicios y registro coincide con el patrón que buscan los antivirus. Solución, en orden: extrae el ZIP, ejecuta `DESBLOQUEAR.cmd` para quitar la marca de archivo descargado, y usa `Iniciar.cmd` si tu antivirus sigue sin dejar abrir el EXE. Si ya está en cuarentena, restáuralo desde Seguridad de Windows, Historial de protección, Acciones, Permitir en el dispositivo. Añade una exclusión de carpeta solo si has revisado el código. Comprueba la integridad con `Get-FileHash .\PulsoPC.exe -Algorithm SHA256` y compárala con `SHA256SUMS.txt`.
 
 `Probar.cmd` o `PulsoPC.exe --tests` ejecutan pruebas sin administrador y sin Internet. `PulsoPC.exe --validate` valida la sintaxis y presencia de componentes, sin optimizar. La batería compila los componentes C# y prueba la lógica con mocks y archivos creados para las pruebas. Consulta `PRUEBAS.md` para el resultado exacto.
+
+El diagnóstico de rendimiento, el de controladores y el de inicio se han ejecutado una vez en este PC real en modo de solo lectura para comprobar que miden lo que dicen; el análisis de red se ha ejecutado con pings reales. Ninguna de esas lecturas cambia Windows. Las pruebas automáticas sustituyen las fuentes por dobles para que la batería no dependa del equipo donde se ejecute ni haga esperas de red.
 
 **No se han aplicado estas optimizaciones a tu PC ni probado toda la secuencia con cambios reales en cada edición.** Las pruebas simuladas no son una garantía de compatibilidad/rendimiento. Prueba primero en una máquina virtual o PC no crítico. Mantiene Defender, Firewall, Windows Update, UAC, SmartScreen, VBS, drivers y archivo de paginación. No incluye limpiador de RAM/registro, cambios BCD/HPET/TCP ni servicios desactivados en masa.
 

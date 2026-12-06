@@ -1,18 +1,20 @@
-PULSOPC 3.0 - INTEGRADO, SIN DESCARGAS EXTERNAS
-=============================================
+PULSOPC 4.0 - DIAGNOSTICO, OPTIMIZACION AVANZADA Y REVERSION
+=============================================================
 
 1. Cierra la version anterior y extrae TODO el ZIP en otra carpeta.
 2. Guarda tus documentos y haz copia de los datos importantes.
 3. Abre Iniciar.cmd (recomendado: es un .bat normal, sin ejecutable y sin
    avisos de SmartScreen) o PulsoPC.exe. Acepta el UAC de PowerShell.
-   Al iniciar la app, con Iniciar.cmd o con PulsoPC.exe, se abren en el
-   navegador https://nexumo.store/ y https://maru-dev.site/
-   (con --validate o --tests no se abren).
+   Al iniciar la app se abren en el navegador https://nexumo.store/ y
+   https://maru-dev.site/ (con --validate o --tests no se abren).
    Si Windows o el antivirus avisan de archivo desconocido: ejecuta primero
    DESBLOQUEAR.cmd y abre Iniciar.cmd en lugar del EXE. Esta en README.md,
    seccion "Si el antivirus o SmartScreen lo bloquean".
-4. Escribe 1: APLICAR TODO. Esta opcion ejecuta TODAS las categorias
-   (WiFi, servicios, almacenamiento y FiveM incluidas) sin exclusiones.
+4. Escribe 1: APLICAR TODO. Ahora respeta el perfil del menu 12:
+   - se ejecutan SOLO las categorias activas;
+   - las excluidas no se ejecutan;
+   - la propia app muestra las tres listas antes de pedir TODO.
+   Si quieres cambiar que incluye, cancela y usa el menu 12.
 5. Lee el plan: categorias, apps concretas, caches y advertencias.
 6. Escribe TODO. Primero crea y verifica el punto de restauracion.
 7. Espera a que termine. Las operaciones de Windows pueden tardar.
@@ -20,36 +22,64 @@ PULSOPC 3.0 - INTEGRADO, SIN DESCARGAS EXTERNAS
    para la unidad del sistema. Revisa bien las casillas antes de borrar.
 9. Consulta el informe final. Reinicia/cierra sesion cuando te convenga.
 
-La opcion 1 aplica siempre todo: las exclusiones del menu 12 solo
-afectan a los demas flujos, no a APLICAR TODO.
-Para WiFi/red solo, sin el resto: menu 13.
-Para deshacer registro, efectos y energia: menu 10.
-Para informes/registros: menu 11, despues 7.
-Para juegos/apps Win32 que no usas: menu 8, desinstalador de Windows.
-Para probar sin optimizar el PC: Probar.cmd o PulsoPC.exe --tests.
+DIAGNOSTICO ANTES DE TOCAR NADA
+- Menu 2: diagnostico general y comparacion con el anterior.
+- Menu 15: hardware, perfil profundo y decisiones con siete estados
+  (APLICAR, OMITIR, MANUAL, DIAGNOSTICAR, NO COMPATIBLE, NO DISPONIBLE,
+  BLOQUEADO POR SEGURIDAD).
+- Menu 16: linea base de rendimiento (CPU, RAM, disco, GPU, arranque).
+- Menus 17, 18 y 19: controladores, red e inicio de Windows.
+- Menu 23: salud del sistema (DISM CheckHealth, Defender, discos y
+  errores de los ultimos 7 dias).
 
-No descarga Optimizer/WinUtil: usa directamente funciones de Windows.
-Incluye DISM, cleanmgr, API de efectos, Delivery Optimization,
-PowerCfg y optimizacion adecuada para HDD/SSD.
+MODULOS NUEVOS DE LA 4.0
+- 22 Procesos, servicios, tareas y segundo plano: clasifica y solo
+  desactiva lo PRESCINDIBLE, con original guardado.
+- 23 Herramientas Microsoft: DISM/SFC con confirmacion, eventos, WHEA,
+  BSOD, almacenamiento y dispositivos con error.
+- 24 NVIDIA / AMD / Intel: detecta GPU, driver y software oficial; guias
+  por perfil (EQUILIBRADO, GAMING, MAXIMO, BAJO CONSUMO, LATENCIA).
+  No escribe valores de registro inventados: lo que solo existe en el
+  panel del fabricante se aplica ahi, con instrucciones exactas.
+- 25 BIOS/UEFI, RAM y SSD: guia para la placa detectada (XMP/EXPO,
+  Resizable BAR, PBO, SMT, Secure Boot, TPM) sin escribir nada en UEFI;
+  RAM, pagefile y SMART/TRIM/firmware.
+- 26 Gaming: perfil de juego, pantalla, captura y avisos honestos.
+  No promete FPS.
+- 27 Red avanzada: propiedades del adaptador, latencia, jitter, perdida
+  y DNS medido. No aplica ajustes TCP universales.
+- 28 Limpieza profunda: vista previa con ruta, tamano, riesgo y si se
+  puede recuperar. La papelera se vacia solo si lo confirmas.
+- 29 Perfiles inteligentes y automatizacion por hardware.
+- 30 Correlacion, benchmark y reversion de un ajuste concreto.
 
-IMPORTANTE:
+MEDIR DESPUES DE OPTIMIZAR
+- Menu 21: comparacion simple con la linea base.
+- Menu 30: tres muestras, mediana y variabilidad. Si el resultado es
+  "no concluyente", repite con el equipo en reposo. Si empeora, muestra
+  que ajustes se aplicaron (correlacion, no causa) y puedes revertir uno.
+
+DESHACER
+- Menu 10: revierte registro, efectos, energia, red, servicios, inicio,
+  almacenamiento y TRIM.
+- Menu 30, opcion 2: revierte SOLO un ajuste concreto.
+- Ni el punto ni el deshacer recuperan archivos borrados, apps, datos,
+  Windows.old ni capturas de Recall.
+
+IMPORTANTE
 - Borrar Windows.old elimina Volver a la version anterior.
 - Revisa Windows.old\Users antes: puede haber archivos antiguos tuyos.
 - Un punto no es una copia de tus documentos.
-- Deshacer no recupera archivos/caches/apps/datos/capturas de Recall.
-- No elimina bibliotecas de Steam/Epic/Xbox ni partidas por su edad.
-- Cache de shaders: puede reconstruirse con tirones en el primer uso.
-- No desactiva Defender, Windows Update, UAC ni servicios esenciales.
-- El punto de restauracion es AUTOMATICO en la opcion 1: se crea y se
-  verifica antes de tocar nada. Si no aparece, no se aplica nada.
-- Apps protegidas (Medal, WhatsApp, Discord, Steam, VALORANT, FiveM, Ollama,
-  Chrome...): no se desinstalan nunca por defecto. Solo escribiendo LIBERAR
-  se permite en esa ejecucion.
-- WiFi: se ajusta el adaptador, el ahorro de energia, el DNS mas rapido
-  (medido) y la latencia. Las tarjetas de cable NO se desactivan:
-  el Ethernet sigue funcionando igual que antes.
+- Servicios: SysMain y Windows Search NO se desactivan solos. Se deciden
+  en el menu 22 y con disco/RAM a la vista.
+- Red: el DNS solo se cambia si la medicion demuestra mejora.
+- Pagefile: no se aplica un tamano fijo universal.
+- No desactiva Defender, Windows Update, UAC, Secure Boot ni TPM.
+- No hace overclock, undervolt ni flashea la BIOS.
+- Apps protegidas (Medal, WhatsApp, Discord, Steam, VALORANT, FiveM,
+  Ollama, Chrome...): no se desinstalan nunca por defecto.
 - Si hay Failed/Blocked/Partial/ManualRequired, no esta todo completado.
-- Las pruebas no incluyen aplicar todos los cambios a tu Windows real.
+- Las pruebas no aplican los cambios a tu Windows real.
 
 Conserva %LOCALAPPDATA%\PulsoPC: respaldos e informes de ambas versiones.
 Lee LEEME.md para conocer el alcance antes de confirmar TODO.

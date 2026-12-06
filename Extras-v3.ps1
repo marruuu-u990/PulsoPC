@@ -89,6 +89,10 @@ function Set-ExtraReg([string]$Path,[string]$Name,[string]$Kind,$Value) {
     [void](New-ItemProperty -LiteralPath $Path -Name $Name -PropertyType $Kind -Value $Value -Force)
     $now = Get-ExtraRegState $Path $Name
     if (-not $now.Existed) { throw ('Windows no acepto el ajuste: ' + $Name) }
+    # Presente no es aplicado: se compara el valor leido, no solo que la clave exista.
+    if (-not (Test-RegValueSame $Value $now.Value $now.Kind)) {
+        throw ('Windows no aplico el valor pedido en ' + $Name + ' (leido: ' + (ConvertTo-Json -InputObject $now.Value -Compress) + ')')
+    }
     foreach ($e in @($x.Registry | Where-Object { $_.Path -eq $Path -and $_.Name -eq $Name })) { $e.State='Applied' }
     Save-Session
     Write-Host ('  OK: ' + $Name) -ForegroundColor Green
@@ -101,6 +105,9 @@ function Set-ExtraRegSafe([string]$Path,[string]$Name,[string]$Kind,$Value) {
 }
 
 function Restore-ExtraReg($Entry) {
+    if ($Entry.Original.Existed -and -not $Entry.Original.Kind) {
+        throw ('No se puede restaurar ' + $Entry.Name + ': su tipo original no es restaurable.')
+    }
     if ($Entry.Original.Existed) {
         if (-not (Test-Path -LiteralPath $Entry.Path)) { [void](New-Item -Path $Entry.Path -Force) }
         [void](New-ItemProperty -LiteralPath $Entry.Path -Name $Entry.Name -PropertyType $Entry.Original.Kind -Value $Entry.Original.Value -Force)
@@ -113,6 +120,15 @@ function Restore-ExtraReg($Entry) {
                 if ($key.GetValueNames().Count -eq 0 -and $key.GetSubKeyNames().Count -eq 0) { Remove-Item -LiteralPath $Entry.Path }
             }
         }
+    }
+    # El deshacer tambien comprueba el resultado; si no volvio el original, se informa como error.
+    $after = Get-ExtraRegState $Entry.Path $Entry.Name
+    if ($Entry.Original.Existed) {
+        if (-not $after.Existed -or -not (Test-RegValueSame $Entry.Original.Value $after.Value ([string]$Entry.Original.Kind))) {
+            throw ('No se pudo restaurar el valor original de ' + $Entry.Name + '.')
+        }
+    } elseif ($after.Existed) {
+        throw ('No se pudo eliminar ' + $Entry.Name + '.')
     }
 }
 
@@ -210,8 +226,8 @@ function Invoke-WifiPower {
     }
     if ($dev.Count) {
         $key = 'HKLM:\SYSTEM\CurrentControlSet\Enum\' + $dev[0].InstanceId
-        Set-ExtraReg $key 'PnPCapabilities' 'DWord' 24
-        $done += 'Windows no puede apagar la tarjeta WiFi'
+        $r = Set-ExtraRegSafe $key 'PnPCapabilities' 'DWord' 24
+        if ($r) { $done += ('tarjeta WiFi: ' + $r) } else { $done += 'Windows no puede apagar la tarjeta WiFi' }
     }
     return ($done -join '; ')
 }
@@ -245,8 +261,17 @@ function Invoke-WifiDns {
     if (-not $x.Adapter) { return 'SKIPPED: no hay adaptador WiFi registrado.' }
     $name = $x.Adapter.Name
     $current = @((Get-DnsClientServerAddress -InterfaceAlias $name -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses)
+    # 4.0: no se cambia un DNS que ya funciona. Primero se mide el actual y se compara.
+    $currentTest = Measure-DnsResolution
+    $currentMs = $null
+    if ($currentTest -and $currentTest.Available) { $currentMs = $currentTest.Ms }
     $best = Get-FastDnsPair
-    if (-not $best) { return 'SKIPPED: no se pudo medir ningun DNS publico desde este equipo.' }
+    $bestMs = $null; $bestName = ''
+    if ($best) { $bestMs = $best.Avg; $bestName = $best.Name }
+    $decision = Get-DnsDecision $current $currentMs $bestMs $bestName
+    if ($decision.Decision -ne 'APLICAR') {
+        return ($decision.Decision + ': ' + $decision.Reason + ' DNS actual: ' + $decision.Current + '.')
+    }
     if (-not @($x.Dns | Where-Object { $_.Interface -eq $name }).Count) {
         $x.Dns = @($x.Dns) + @([pscustomobject]@{ Interface=$name; Original=@($current); State='Pending' }); Save-Session
     }
@@ -268,68 +293,43 @@ function Invoke-WifiStack {
     Assert-Protection
     $x = Initialize-Extras
     if (-not $x.Adapter) { return 'SKIPPED: no hay adaptador WiFi registrado.' }
-    $name = $x.Adapter.Name
-    $done = @()
-
-    # Metrica baja: el WiFi manda sobre adaptadores virtuales.
-    $failed = @()
-    $iface = @(Get-NetIPInterface -InterfaceAlias $name -AddressFamily IPv4 -ErrorAction SilentlyContinue)
-    if ($iface.Count) {
-        if (-not @($x.Metric | Where-Object { $_.Interface -eq $name }).Count) {
-            $x.Metric = @($x.Metric) + @([pscustomobject]@{ Interface=$name; Original=$iface[0].InterfaceMetric; State='Pending' }); Save-Session
-        }
-        try {
-            Set-NetIPInterface -InterfaceAlias $name -AddressFamily IPv4 -InterfaceMetric 10 -ErrorAction Stop
-            $now = @(Get-NetIPInterface -InterfaceAlias $name -AddressFamily IPv4)[0].InterfaceMetric
-            if ($now -eq 10) { $done += 'metrica 10 (WiFi preferente)' } else { $done += 'metrica no aplicada' }
-            foreach ($e in @($x.Metric | Where-Object { $_.Interface -eq $name })) { $e.State='Applied' }
-            Save-Session
-        } catch { $failed += ('metrica: ' + $_.Exception.Message) }
-    }
-
-    # Solo latencia: no se toca el roaming, ni NetBIOS, ni el estado del adaptador.
-    $guid = $null
-    try { $guid = (Get-NetAdapter -Name $name -ErrorAction Stop).InterfaceGuid } catch { $guid = $null }
-    if (-not $guid) { $failed += 'no se pudo leer el GUID de la interfaz' }
-    if ($guid) {
-        $ifKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $guid
-        # Nagle off y ACK inmediato (misma clave de interfaz).
-        $r1 = Set-ExtraRegSafe $ifKey 'TcpAckFrequency' 'DWord' 1
-        $r2 = Set-ExtraRegSafe $ifKey 'TCPNoDelay' 'DWord' 1
-        if ($r1 -or $r2) { $failed += 'Nagle/ACK: ' + (@($r1,$r2) | Where-Object { $_ }) -join '; ' } else { $done += 'Nagle off / ACK inmediato' }
-    }
-
-    # Cola de red sin reservas y prioridad de juegos (tipo ExitLag en el lado local).
-    $mm = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile'
-    $games = $mm + '\Tasks\Games'
-    $regMap = @(
-        @{ Path='HKLM:\SOFTWARE\Policies\Microsoft\Windows\Psched'; Name='NonBestEffortLimit'; Kind='DWord'; Value=0 },
-        @{ Path=$mm; Name='NetworkThrottlingIndex'; Kind='DWord'; Value=4294967295 },
-        @{ Path=$mm; Name='SystemResponsiveness'; Kind='DWord'; Value=0 },
-        @{ Path=$games; Name='GPU Priority'; Kind='DWord'; Value=8 },
-        @{ Path=$games; Name='Priority'; Kind='DWord'; Value=6 },
-        @{ Path=$games; Name='Scheduling Category'; Kind='String'; Value='High' },
-        @{ Path=$games; Name='SFIO Priority'; Kind='String'; Value='High' }
-    )
-    $regOk = 0
-    foreach ($item in $regMap) {
-        $r = Set-ExtraRegSafe $item.Path $item.Name $item.Kind $item.Value
-        if ($r) { $failed += $r } else { $regOk++ }
-    }
-    if ($regOk) { $done += ('QoS sin reserva, sin throttling multimedia y perfil Games (' + $regOk + ' ajustes)') }
-
+    # 4.0: no se aplican ajustes TCP globales por suponer una mejora. Se mide y se decide.
+    $gateway = $null
     try {
-        & "$env:SystemRoot\System32\netsh.exe" int tcp set global autotuninglevel=normal | Out-Null
-        & "$env:SystemRoot\System32\netsh.exe" int tcp set global timestamps=disabled | Out-Null
-        $done += 'TCP autotuning normal, timestamps off'
-    } catch { $failed += ('netsh: ' + $_.Exception.Message) }
-
-    if (-not $done.Count -and $failed.Count) { return ('SKIPPED: no se pudo aplicar en este equipo (' + ($failed -join '; ') + ').') }
-    $detail = $done -join '; '
-    if ($failed.Count) { $detail += '. No aplicados: ' + ($failed -join '; ') }
-    return $detail
+        $route = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction Stop | Sort-Object RouteMetric)[0]
+        if ($route) { $gateway = [string]$route.NextHop }
+    } catch { Write-Audit ('Puerta de enlace no consultable: ' + $_.Exception.Message) }
+    $quality = Measure-RedQuality $gateway 6
+    $decision = Get-TcpTweakDecision $x.Adapter.Description $quality 'omitir'
+    $evidence = ''
+    if ($quality -and $quality.Available) {
+        $evidence = ' (media ' + $quality.AvgMs + ' ms; jitter ' + $quality.JitterMs + ' ms; perdida ' + $quality.LossPercent + '%)'
+    }
+    if ($decision.Decision -eq 'OMITIR') {
+        return ('OMITIR' + $evidence + ': ' + $decision.Reason + ' No se cambia la metrica del adaptador ni la prioridad de red.')
+    }
+    return ($decision.Decision + $evidence + ': ' + $decision.Reason)
 }
 
+function Invoke-TcpManualTweak {
+    # Ajuste concreto y explicito para una interfaz. Nunca forma parte de un plan automatico.
+    Assert-Protection
+    $x = Initialize-Extras
+    $target = $null
+    if ($x.Adapter) { $target = @(Get-NetAdapter -Name $x.Adapter.Name -ErrorAction SilentlyContinue)[0] }
+    if (-not $target) { $target = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' })[0] }
+    if (-not $target) { return 'NOT-APPLICABLE: no hay un adaptador activo para ajustar.' }
+    Write-Warn 'Ajuste avanzado: Nagle off y ACK inmediato SOLO en esta interfaz. No hay evidencia de mejora general y aumenta el trafico de ACK.'
+    if (-not (Confirm-Word ('Aplicar Nagle/ACK a ' + $target.Name + '? Se guarda el original y se revierte desde el menu 10.') 'TCP')) { return 'OMITIR: el usuario cancelo.' }
+    $guid = $target.InterfaceGuid
+    if (-not $guid) { throw 'No se pudo leer el GUID de la interfaz.' }
+    $ifKey = 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\' + $guid
+    $r1 = Set-ExtraRegSafe $ifKey 'TcpAckFrequency' 'DWord' 1
+    $r2 = Set-ExtraRegSafe $ifKey 'TCPNoDelay' 'DWord' 1
+    $errors = @(@($r1,$r2) | Where-Object { $_ })
+    if ($errors.Count) { return ('SKIPPED: ' + ($errors -join '; ')) }
+    return ('Nagle off y ACK inmediato aplicados en ' + $target.Name + '. Reversible desde el menu 10.')
+}
 # PulsoPC nunca desactiva tarjetas de red. Esta funcion solo reactiva las que
 # desactivo la version 3.0 anterior, para devolver el cable a quien lo perdio.
 function Restore-Ethernet {
@@ -358,15 +358,28 @@ function Get-ExtraServices {
 function Invoke-ServicesTuning {
     Assert-Protection
     $x = Initialize-Extras
-    $done = @(); $failed = @()
-    foreach ($name in (Get-ExtraServices)) {
+    $storage = ''; $ramGB = 0; $laptop = $false
+    try {
+        $inv = Get-Inventario
+        foreach ($d in @($inv.Storage.Disks)) {
+            if ($d.BusType -match 'NVMe') { $storage = 'NVMe' }
+            elseif ($d.MediaType -match 'SSD') { if (-not $storage) { $storage = 'SSD' } }
+            elseif ($d.MediaType -match 'HDD') { $storage = 'HDD'; break }
+        }
+        if ($inv.Ram.TotalMB) { $ramGB = [math]::Round([double]$inv.Ram.TotalMB/1024,1) }
+        $laptop = [bool]$inv.System.IsLaptop
+    } catch { Write-Audit ('Hardware para servicios no consultable: ' + $_.Exception.Message) }
+    # 4.0: el plan depende del disco, la RAM y el tipo de equipo. SysMain y WSearch quedan fuera del automatico.
+    $plan = @(Get-ServiceTuningPlan -StorageType $storage -RamGB $ramGB -IsLaptop $laptop)
+    $done = @(); $failed = @(); $skipped = @()
+    foreach ($row in $plan) {
         Assert-Protection
+        if ($row.Decision -ne 'APLICAR') { $skipped += ($row.Service + ' [' + $row.Decision + ']'); continue }
+        $name = $row.Service
         $svc = Get-Service -Name $name -ErrorAction SilentlyContinue
         if (-not $svc) { continue }
         if (-not @($x.Services | Where-Object { $_.Name -eq $name }).Count) {
-            $x.Services = @($x.Services) + @([pscustomobject]@{
-                Name=$name; OriginalStart=[string]$svc.StartType; WasRunning=($svc.Status -eq 'Running'); State='Pending'
-            }); Save-Session
+            $x.Services = @($x.Services) + @([pscustomobject]@{ Name=$name; OriginalStart=[string]$svc.StartType; WasRunning=($svc.Status -eq 'Running'); Reason=$row.Reason; State='Pending' }); Save-Session
         }
         try {
             if ($svc.Status -eq 'Running') { Stop-Service -Name $name -Force -ErrorAction SilentlyContinue }
@@ -378,14 +391,13 @@ function Invoke-ServicesTuning {
             $done += $name
         } catch { $failed += ($name + ': ' + $_.Exception.Message) }
     }
-    if (-not $done.Count -and $failed.Count) { return ('SKIPPED: no se pudo deshabilitar ningun servicio (' + ($failed -join '; ') + ').') }
-    $detail = 'Deshabilitados: ' + ($done -join ', ') + '.'
-    if ($failed.Count) { $detail += ' No aplicados: ' + ($failed -join '; ') }
-    $detail += ' Defender, Firewall, Windows Update, UAC y drivers no se tocan. Los servicios de Xbox quedan como estaban.'
+    $detail = 'Deshabilitados por decision de hardware: ' + $(if ($done.Count) { $done -join ', ' } else { 'ninguno' }) + '.'
+    if ($skipped.Count) { $detail += ' No tocados: ' + ($skipped -join ', ') + '.' }
+    if ($failed.Count) { $detail += ' Fallos: ' + ($failed -join '; ') + '.' }
+    $detail += ' SysMain y Windows Search solo se desactivan si tu lo eliges en la opcion 22. Defender, Update, UAC y drivers siguen intactos.'
+    if (-not $done.Count -and -not $failed.Count) { return ('SKIPPED: ' + $detail) }
     return $detail
 }
-
-# ---------- Almacenamiento ----------
 function Get-FiveMTargets {
     $base = Join-Path $env:LOCALAPPDATA 'FiveM\FiveM.app'
     if (-not (Test-Path -LiteralPath $base)) { return @() }
@@ -433,23 +445,38 @@ function Invoke-FiveMCleanup {
     return ('FiveM: ' + $cleared + ' carpeta(s) de cache vaciadas, ' + [math]::Round($freed/1MB,1) + ' MB. Se vuelve a descargar al entrar al servidor (la primera carga tarda mas).')
 }
 
+function Get-PageFileEntry {
+    if ($env:SystemDrive -notmatch '^[A-Za-z]:$') { throw 'Unidad del sistema no valida para el archivo de paginacion.' }
+    return ($env:SystemDrive + '\pagefile.sys 8192 8192')
+}
+
+function Get-FreeSpaceMB([string]$Drive) {
+    try {
+        $disk = Get-CimInstance -ClassName Win32_LogicalDisk -Filter ("DeviceID='" + $Drive + "'")
+        if ($disk -and $null -ne $disk.FreeSpace) { return [math]::Round([double]$disk.FreeSpace/1MB,0) }
+    } catch { Write-Audit ('Espacio libre no consultable: ' + $_.Exception.Message) }
+    return $null
+}
+
 function Invoke-StorageTuning {
     Assert-Protection
     $x = Initialize-Extras
     $done = @()
     $failed = @()
 
-    # Archivo de paginacion a 8 GB (antes solia estar sobredimensionado).
+    # 4.0: no se fija un pagefile universal. Se decide con RAM, espacio libre y configuracion actual.
     $mm = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management'
+    $ramGB = 0
+    try { $os = Get-SystemInfo; if ($os.TotalVisibleMemorySize) { $ramGB = [math]::Round([double]$os.TotalVisibleMemorySize/1MB,1) } } catch { }
+    $freeMB = Get-FreeSpaceMB $env:SystemDrive
+    $freeGB = -1
+    if ($null -ne $freeMB) { $freeGB = [math]::Round([double]$freeMB/1024,1) }
     $current = @()
-    try { $current = @((Get-ItemProperty -LiteralPath $mm -Name PagingFiles -ErrorAction SilentlyContinue).PagingFiles) } catch { $current = @() }
-    if (-not @($x.Storage | Where-Object { $_.Kind -eq 'PageFile' }).Count) {
-        $x.Storage = @($x.Storage) + @([pscustomobject]@{ Kind='PageFile'; Original=(@($current) -join ';'); State='Pending' }); Save-Session
-    }
-    $r = Set-ExtraRegSafe $mm 'PagingFiles' 'MultiString' @('C:\pagefile.sys 8192 8192')
-    if ($r) { $failed += $r } else { $done += 'pagefile 8 GB (se aplica al reiniciar)' }
+    try { $current = @((Get-ItemProperty -LiteralPath $mm -Name PagingFiles -ErrorAction SilentlyContinue).PagingFiles | Where-Object { $_ }) } catch { $current = @() }
+    $pf = Get-PagefileDecision $ramGB $freeGB $current
+    $done += ('pagefile sin cambios: ' + $pf.Reason)
 
-    # Almacenamiento reservado de Windows.
+    # Almacenamiento reservado de Windows: ajuste documentado y reversible.
     try {
         $before = @(& "$env:SystemRoot\System32\Dism.exe" /Online /Get-ReservedStorageState 2>&1)
         $wasEnabled = ([string]($before -join ' ')) -match 'habilitad|enabled'
@@ -463,21 +490,14 @@ function Invoke-StorageTuning {
         Save-Session
     } catch { $failed += ('almacenamiento reservado: ' + $_.Exception.Message) }
 
-    # Papelera.
-    $rbBytes = 0L
-    foreach ($f in @(Get-ChildItem -LiteralPath ($env:SystemDrive + '\$Recycle.Bin') -Recurse -File -Force -ErrorAction SilentlyContinue)) { $rbBytes += $f.Length }
-    try {
-        Clear-RecycleBin -Force -ErrorAction Stop
-        $done += ('papelera vaciada (' + [math]::Round($rbBytes/1MB,1) + ' MB)')
-    } catch { $done += 'papelera sin cambios' }
+    # 4.0: la papelera NO se vacia automaticamente. Es una accion aparte con vista previa (opcion 28).
+    $done += 'papelera sin cambios (se vacia a proposito desde la opcion 28, con vista previa)'
 
-    $x.Storage = @($x.Storage) + @([pscustomobject]@{ Kind='RecycleBin'; Bytes=$rbBytes; State='Applied'; Time=(Get-Date -Format o) }); Save-Session
     if (-not $done.Count -and $failed.Count) { return ('SKIPPED: no se pudo aplicar (' + ($failed -join '; ') + ').') }
     $detail = $done -join '; '
     if ($failed.Count) { $detail += '. No aplicados: ' + ($failed -join '; ') }
     return $detail
 }
-
 # ---------- Reversion ----------
 function Undo-Extras($Backup, [string]$File) {
     $errors = 0
@@ -539,6 +559,9 @@ function Undo-Extras($Backup, [string]$File) {
             }
             if ($st.Kind -eq 'Reserved' -and $st.Original -eq $true) {
                 & "$env:SystemRoot\System32\Dism.exe" /Online /Set-ReservedStorageState /State:Enabled | Out-Null
+            }
+            if ($st.Kind -eq 'Trim' -and [int]$st.Original -eq 1) {
+                & "$env:SystemRoot\System32\fsutil.exe" behavior set DisableDeleteNotify 1 | Out-Null
             }
             $st.State='Reverted'; Save-Json $File $Backup
         } catch { $errors++; Write-Warn ('Almacenamiento: ' + $_.Exception.Message) }

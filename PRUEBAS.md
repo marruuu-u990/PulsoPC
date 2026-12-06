@@ -1,21 +1,30 @@
-# Verificacion de PulsoPC 2.0
+# Verificacion de PulsoPC 4.0
 
-Resultado: **81/81 correctas, 0 fallos**.
-Windows PowerShell 5.1.26100.9818. Fecha: 2026-11-11T15:26:50.2508226+01:00.
+Resultado: **127/127 correctas, 0 fallos**.
+Windows PowerShell 5.1.26100.10068. Fecha de la ultima ejecucion: 2026-12-06 (bateria 4.0).
 
 ## Realizado
 
-- Sintaxis y carga de los scripts con Windows PowerShell 5.1.
+- Sintaxis y carga de los scripts con Windows PowerShell 5.1, incluidos los cuatro modulos de 3.3 (`Rendimiento.ps1`, `Controladores.ps1`, `Red.ps1`, `Inicio.ps1`) y los ocho de 4.0 (`Procesos.ps1`, `Salud.ps1`, `Fabricantes.ps1`, `Plataforma.ps1`, `Gaming.ps1`, `Limpieza.ps1`, `Perfiles.ps1`, `Correlacion.ps1`), ademas del diagnostico DPC/ISR.
+- 26 casos nuevos de 4.0: alcance del plan y perfil guardado, plan de servicios por disco/RAM, clasificacion de servicios y procesos, lectura de DISM, analisis de eventos, pagefile sin tamano universal, DNS comparado, TCP sin ajustes universales, estadisticas y comparacion por mediana con variabilidad, correlacion (no causalidad), reversion de un solo ajuste, guia de BIOS, RAM, almacenamiento, perfiles de GPU, gaming, ocho perfiles inteligentes, compatibilidad por hardware, perfil profundo con siete estados y funciones de Windows sin usar.
 - Compilacion de EfectosWindows.cs sin ejecutar sus setters reales.
 - Compilacion del lanzador PulsoPC.exe y ejecucion real de --validate, con codigo de salida 0 y sin optimizaciones.
 - Compilacion y pruebas reales del limpiador por handles sobre archivos CREADOS PARA LAS PRUEBAS: normales, recientes/ocupados, junctions y enlaces duros.
 - Registro, puntos de restauracion, energia, servicios, paquetes, IA, comandos de Windows y limpieza Windows.old mediante mocks. NO se modificaron esos elementos reales de Windows.
-- Secuencia TODO, guardas de proteccion, originales antes de modificar, reversion, perfiles propios de cleanmgr, categorias excluidas, cancelacion, errores, reinicio pendiente/no verificable, informes y Recall al final para no bloquear la limpieza anterior.
+- Secuencia TODO, guardas de proteccion, originales antes de modificar, reversion, perfiles propios de cleanmgr, categorias excluidas, cancelacion, errores, reinicio pendiente/no verificable, informes y Recall al final para no bloquear la limpieza anterior. El plan incluye ahora la linea base y la medicion final dentro de la categoria `Diagnostics`.
 - Revision estatica de integracion, UI y limpieza. La UI de Windows.old se describe como controlada por el usuario, no como restriccion de sus casillas.
+- Los pasos que hablan con el equipo real (adaptador WiFi, energia del adaptador, DNS, `netsh`, servicios, pagefile y papelera) se ejecutan con dobles en las pruebas: no se llama a `Set-Service`, `Set-NetAdapterAdvancedProperty`, `netsh` ni `Clear-RecycleBin` reales.
+- Inventario, rendimiento, controladores e inicio ejecutados una vez en este PC real en modo de solo lectura (Ryzen 5 5600X, RTX 3060, 2x8 GB DDR4, KIOXIA NVMe, ROG STRIX B550-F): 10 de 12 metricas de rendimiento medidas (RAM, CPU, discos y GPU), arranque `no disponible` y temperatura ACPI `no compatible`; 1 dispositivo con error (Intel I225-V, gravedad baja); 102 elementos de inicio (92 desconocidos, 0 prescindibles). No se cambio nada.
+- Analisis de red ejecutado con pings reales en ese mismo equipo: puerta de enlace 2,2 ms, 0 % de perdida, resolucion DNS 49 ms. El veredicto fue `OMITIR`: sin problemas medibles. No se modifico ningun adaptador ni DNS.
+- Deteccion DPC/ISR real: WPR presente en `C:\WINDOWS\System32\wpr.exe`; WPA y LatencyMon no detectados. No se genero ninguna traza ni se simulo ninguna medicion.
+- El modulo Windows limpio, las tareas programadas, las decisiones y el estado de fases se prueban con mocks: ningun ajuste, tarea ni clave real se modifico durante la bateria. El deshacer de inicio se prueba sobre una clave de registro falsa.
+- La comparacion antes/despues se prueba con metricas sinteticas: iguales, una sola mejorada, dos mejoradas, una empeorada y metricas no disponibles. Se comprueba que un dato no disponible no se compara como cero y que una sola mejora no se declara "Mejora verificada".
 
 ## No realizado
 
-**No se ha ejecutado TODO con cambios reales en el PC del usuario**, ni un ciclo real de crear/restaurar punto, desinstalacion real, desactivacion real de IA, purga real Windows.old, DISM/defrag reales, benchmarks/FPS o compatibilidad en cada edicion Windows. Las pruebas no garantizan una mejora ni sustituyen la prueba inicial en VM/PC no critico.
+**No se ha ejecutado TODO con cambios reales en el PC del usuario**, ni un ciclo real de crear/restaurar punto, desinstalacion real, desactivacion real de IA, purga real Windows.old, DISM/defrag reales, benchmarks/FPS o compatibilidad en cada edicion Windows. Tampoco se ha capturado una traza real con WPR/WPA, ni ejecutado LatencyMon, ni actualizado ningun controlador. Las pruebas no garantizan una mejora ni sustituyen la prueba inicial en VM/PC no critico.
+
+En 4.0 tampoco se ha probado con hardware real: no se han abierto los paneles de NVIDIA, AMD o Intel, no se ha entrado en ninguna BIOS, no se ha cambiado XMP/EXPO ni Resizable BAR, no se ha ejecutado una reparacion DISM/SFC real y no se ha aplicado ningun perfil de juego. Las guias de BIOS y de paneles son recomendaciones de configuracion, no una verificacion de que esa placa o ese monitor concreto las admita. Las correlaciones se calculan sobre ajustes registrados, no sobre un experimento controlado: por eso se presentan como correlacion.
 
 PulsoPC.exe es un lanzador propio de 6144 bytes, sin firma Authenticode. No incluye ejecutables de terceros. El codigo fuente y todos los componentes se empaquetan para inspeccion.
 
@@ -102,6 +111,52 @@ PulsoPC.exe es un lanzador propio de 6144 bytes, sin firma Authenticode. No incl
 79. PASS: Cleanup boundary rejects mismatched IDs and injected unsafe categories
 80. PASS: Recall that requests reboot runs after all servicing cleanup
 81. PASS: Unrestorable original registry types are not overwritten
+82. PASS: Performance comparison is honest without evidence
+83. PASS: Unavailable performance data is never compared as zero
+84. PASS: Hardware matrix covers AMD, Intel, GPU vendors, laptops and disks
+85. PASS: Driver severity and vendor links are evidence based
+86. PASS: Network assessment proposes only with measured evidence
+87. PASS: Startup classification protects essential and unknown items
+88. PASS: Startup disable is journaled, verified and reverted
+89. PASS: Startup disable rejects non-disposable and service items
+90. PASS: DPC/ISR tools are detected, never simulated
+91. PASS: Previous menu options are preserved
+92. PASS: Debloat applies only the allowlist and writes the report
+93. PASS: Debloat never touches global notifications, security or services
+94. PASS: Debloat scheduled task is exported, disabled and reverted
+95. PASS: Resume state skips steps completed before a reboot
+96. PASS: Hardware profile and decisions fit a laptop without WiFi
+97. PASS: New modules contain no downloader or remote execution
+98. PASS: Live WiFi, service and storage steps are simulated, never applied
+99. PASS: Pagefile is written on the Windows drive, not a fixed C:\
+100. PASS: Registry writes are verified by value, not only by presence
+101. PASS: Before/after diagnostics compare only shared metrics
+102. PASS: Version 4.0.0 is declared and every module loads
+103. PASS: New menu options 22 to 30 are present without removing older ones
+104. PASS: New modules contain no downloader or remote execution
+105. PASS: APLICAR TODO honours the saved profile exclusions
+106. PASS: Plan scope lists runs, exclusions and manual work separately
+107. PASS: Service plan never disables SysMain or Windows Search on an HDD
+108. PASS: Service plan makes SysMain and Search manual on an SSD with enough RAM
+109. PASS: Service and process classification never guesses in favour of disabling
+110. PASS: Integrity decision reads DISM output instead of assuming
+111. PASS: Event analysis does not call one event a defective component
+112. PASS: Pagefile decision never applies a fixed universal size
+113. PASS: DNS is not changed when it already resolves well
+114. PASS: Universal TCP tweaks are omitted and packet loss is diagnosed
+115. PASS: Performance statistics use median and variability
+116. PASS: Metric comparison needs more than noise to declare a worsening
+117. PASS: Correlations are presented as correlation, not as proven cause
+118. PASS: A single adjustment can be reverted without touching the rest
+119. PASS: BIOS guide uses measured RAM speed and never claims to write UEFI
+120. PASS: RAM recommendations detect XMP off and never clean memory
+121. PASS: Storage recommendations protect data and reactivate only TRIM
+122. PASS: GPU profiles differ per use and stay manual
+123. PASS: Gaming decisions protect security and keep capture when recording exists
+124. PASS: Smart profiles exist and only enable their own categories
+125. PASS: Profile compatibility removes WiFi and warns about laptops
+126. PASS: Deep profile and seven-state decisions cover unavailable hardware
+127. PASS: Unused Windows features never include Store, Defender or Update
 
 ## Reproducir
 

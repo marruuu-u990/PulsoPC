@@ -122,6 +122,11 @@ function Checkpoint-Computer {
 }
 function Start-Sleep { param([int]$Seconds); $script:SleepCalls++ }
 function Get-Service { param([string[]]$Name); @([pscustomobject]@{Name='VSS';Status='Stopped';StartType='Manual'}) }
+function Get-ScheduledTask { param([string]$TaskPath,[string]$TaskName); $t=@($script:Tasks | Where-Object {$_.Path -eq $TaskPath -and $_.Name -eq $TaskName}); if(-not $t.Count){throw 'Task not found.'}; return [pscustomobject]@{TaskPath=$t[0].Path;TaskName=$t[0].Name;State=$t[0].State} }
+function Disable-ScheduledTask { param([string]$TaskPath,[string]$TaskName); $t=@($script:Tasks | Where-Object {$_.Path -eq $TaskPath -and $_.Name -eq $TaskName}); if(-not $t.Count){throw 'Task not found.'}; $t[0].State='Disabled' }
+function Enable-ScheduledTask { param([string]$TaskPath,[string]$TaskName); $t=@($script:Tasks | Where-Object {$_.Path -eq $TaskPath -and $_.Name -eq $TaskName}); if(-not $t.Count){throw 'Task not found.'}; $t[0].State='Ready' }
+function Export-ScheduledTask { param([string]$TaskPath,[string]$TaskName); return '<Task xmlns="test"/>' }
+function Get-WinEvent { param($FilterHashtable,[int]$MaxEvents); throw 'Event log access prohibited in tests.' }
 function Enable-ComputerRestore { param([string]$Drive); $script:EnableCalls++; if ($script:FailEnable) { throw 'Simulated system protection failure.' } }
 function Invoke-CimMethod {
     param([string]$Namespace,[string]$ClassName,[string]$MethodName,$Arguments)
@@ -194,6 +199,9 @@ function Reset-Test {
     $script:PowerGuid='381b4222-f694-41f0-9685-ff5bb260df2e'; $script:PowerWrites=0
     $script:MockRelease=$null; $script:MockBytes=$null; $script:LaunchCalls=0; $script:LastLaunch=$null
     $script:Session=$null; $script:SessionFile=$null
+    $script:FaseState=$null; $script:FaseFile=$null
+    $script:StepIndex=0; $script:StepTotal=0; $script:RunStart=$null
+    $script:Tasks=@([pscustomobject]@{Path='\Microsoft\Windows\Application Experience\';Name='ProgramDataUpdater';State='Ready'})
     $script:DataRoot=Join-Path $WorkRoot ([guid]::NewGuid().ToString('N'))
     Initialize-Data
     Reset-V2Mocks
@@ -215,6 +223,7 @@ function Reset-V2Mocks {
     $script:UiWrites=0;$script:UiJournalVerified=$false;$script:FailUi=$false;$script:DropProtectionOnUI=$false
     $script:TestTargets=@();$script:OldLocations=@();$script:PendingReboot=$false;$script:FakeProcesses=@();$script:LastCleanupNames=@();$script:VirtualOldPresent=$false;$script:ConfirmOldDeletion=$true
     $script:RecallState='Disabled';$script:RecallDisables=0;$script:DeliveryDeletes=0;$script:RecallRequestsReboot=$false
+    $script:WifiSteps=0;$script:ServiceSteps=0;$script:StorageSteps=0
     $script:NativeCalls=New-Object 'System.Collections.Generic.List[string]';$script:FailNativeAction=''
     $script:CleanupFlagName='';$script:CleanupFlagPaths=@();$script:LastArguments=@()
     $script:MockHandlers=@()
@@ -274,6 +283,15 @@ function Invoke-WindowsNative {
     }
     return 'Windows native command simulated; no Windows optimization executed.'
 }
+
+# Los pasos que hablan con el equipo real (servicios, adaptador WiFi, netsh, papelera,
+# pagefile) se sustituyen por dobles: las pruebas no deben cambiar este Windows.
+function Invoke-WifiAdapter { Assert-Protection; $script:WifiSteps++; return 'WiFi: adaptador simulado; no se toco ningun adaptador.' }
+function Invoke-WifiPower { Assert-Protection; $script:WifiSteps++; return 'WiFi: energia simulada; no se cambio ningun valor de energia.' }
+function Invoke-WifiDns { Assert-Protection; $script:WifiSteps++; return 'WiFi: DNS simulado; se mantiene el actual.' }
+function Invoke-WifiStack { Assert-Protection; $script:WifiSteps++; return 'WiFi: latencia y Nagle simulados; no se ejecuto netsh.' }
+function Invoke-ServicesTuning { Assert-Protection; $script:ServiceSteps++; return 'Servicios simulados; no se deshabilito ninguno.' }
+function Invoke-StorageTuning { Assert-Protection; $script:StorageSteps++; return 'Almacenamiento simulado; pagefile y papelera sin cambios.' }
 
 Test-Case 'Missing protection blocks modifications' {
     Assert-Throws { Set-SavedSetting 'Transparency' } 'BLOQUEADO'
@@ -816,6 +834,532 @@ Test-Case 'Unrestorable original registry types are not overwritten' {
     $before=$script:Writes
     Assert-Throws {Set-SavedSetting 'Transparency'} 'no restaurable'
     Assert-True ($script:Writes -eq $before) 'Unsupported original type was overwritten.'
+}
+
+Test-Case 'Performance comparison is honest without evidence' {
+    $mk = { param($v) [pscustomobject]@{ Value=$v; Unit='MB'; Status='medido'; Better='lower' } }
+    $before=[pscustomobject]@{Metrics=[pscustomobject]@{'ram.usada'=(& $mk 1000);'cpu.uso'=(& $mk 20)}}
+    $same=[pscustomobject]@{Metrics=[pscustomobject]@{'ram.usada'=(& $mk 1000);'cpu.uso'=(& $mk 20)}}
+    $one=[pscustomobject]@{Metrics=[pscustomobject]@{'ram.usada'=(& $mk 500);'cpu.uso'=(& $mk 20)}}
+    $two=[pscustomobject]@{Metrics=[pscustomobject]@{'ram.usada'=(& $mk 500);'cpu.uso'=(& $mk 5)}}
+    $worse=[pscustomobject]@{Metrics=[pscustomobject]@{'ram.usada'=(& $mk 2000);'cpu.uso'=(& $mk 5)}}
+    Assert-True ((Compare-Rendimiento $before $same).Verdict -eq 'Sin cambios medibles') 'Equal metrics were not reported as no change.'
+    Assert-True ((Compare-Rendimiento $before $one).Verdict -eq 'Resultado no concluyente') 'A single improved metric was claimed as improvement.'
+    Assert-True ((Compare-Rendimiento $before $two).Verdict -eq 'Mejora verificada') 'Two improved metrics were not detected.'
+    Assert-True ((Compare-Rendimiento $before $worse).Verdict -eq 'Empeoramiento medible') 'A regression was hidden.'
+    Assert-True ((Compare-Rendimiento $null $two).Verdict -eq 'Resultado no concluyente') 'Missing baseline produced a verdict.'
+}
+Test-Case 'Unavailable performance data is never compared as zero' {
+    $before=[pscustomobject]@{Metrics=[pscustomobject]@{'gpu.uso'=[pscustomobject]@{Value=$null;Unit='%';Status='no disponible';Better='lower'};'ram.usada'=[pscustomobject]@{Value=1000;Unit='MB';Status='medido';Better='lower'}}}
+    $after=[pscustomobject]@{Metrics=[pscustomobject]@{'gpu.uso'=[pscustomobject]@{Value=$null;Unit='%';Status='no disponible';Better='lower'};'ram.usada'=[pscustomobject]@{Value=900;Unit='MB';Status='medido';Better='lower'}}}
+    $r=Compare-Rendimiento $before $after
+    Assert-True (@($r.Rows).Count -eq 1) 'An unavailable metric was compared.'
+    Assert-True ($r.Rows[0].Metrica -eq 'RAM usada') 'Wrong metric compared.'
+}
+Test-Case 'Hardware matrix covers AMD, Intel, GPU vendors, laptops and disks' {
+    function New-FakeInventory([string]$cpuVendor,[string]$cpuName,[string]$gpu,[string]$media,[string]$bus,[string]$net,[bool]$laptop) {
+        return [pscustomobject]@{
+            Computer='T'; OS=[pscustomobject]@{Build='22631'}; System=[pscustomobject]@{IsLaptop=$laptop}
+            Cpu=[pscustomobject]@{Vendor=$cpuVendor;Name=$cpuName}
+            Gpus=@([pscustomobject]@{Vendor=$gpu})
+            Ram=[pscustomobject]@{TotalMB=32768;Type='DDR5';Channels='Dual Channel'}
+            Storage=[pscustomobject]@{Disks=@([pscustomobject]@{BusType=$bus;MediaType=$media})}
+            Network=@([pscustomobject]@{Description=$net})
+            Problems=@(); Board=[pscustomobject]@{BiosMode='UEFI';SecureBoot='Habilitado';Tpm='Presente y listo'}
+            Report=$null
+        }
+    }
+    $amdDesktop=Get-HardwareProfile (New-FakeInventory 'AuthenticAMD' 'AMD Ryzen 7 7800X3D' 'NVIDIA' 'SSD' 'NVMe' 'Realtek PCIe GbE' $false)
+    Assert-True ($amdDesktop.CpuVendor -eq 'AMD' -and -not $amdDesktop.IsLaptop -and $amdDesktop.HasNvme -and -not $amdDesktop.HasWifi) 'AMD desktop profile wrong.'
+    $intelLaptop=Get-HardwareProfile (New-FakeInventory 'GenuineIntel' 'Intel(R) Core(TM) i5-1235U' 'Intel' 'SSD' 'SATA' 'Intel(R) Wi-Fi 6 AX201' $true)
+    Assert-True ($intelLaptop.CpuVendor -eq 'Intel' -and $intelLaptop.IsLaptop -and $intelLaptop.HasSsd -and $intelLaptop.HasWifi) 'Intel laptop profile wrong.'
+    $amdLaptopHdd=Get-HardwareProfile (New-FakeInventory 'AuthenticAMD' 'AMD Ryzen 5 5600H' 'AMD' 'HDD' 'SATA' 'Realtek PCIe GbE' $true)
+    Assert-True ($amdLaptopHdd.HasHdd -and -not $amdLaptopHdd.HasSsd -and -not $amdLaptopHdd.HasWifi) 'AMD laptop with HDD profile wrong.'
+    $hybrid=Get-HardwareProfile (New-FakeInventory 'GenuineIntel' 'Intel(R) Core(TM) i7-13700K' 'NVIDIA' 'SSD' 'NVMe' 'Realtek PCIe GbE' $false)
+    Assert-True ($hybrid.GpuVendors -contains 'NVIDIA' -and $hybrid.HasNvme -and -not $hybrid.IsLaptop) 'Hybrid desktop profile wrong.'
+    $recs=@(Get-Recommendations $amdLaptopHdd)
+    Assert-True (@($recs | Where-Object {$_.Item -eq 'Optimizar unidad' -and $_.Reason -match 'HDD'}).Count -eq 1) 'HDD was not treated as HDD.'
+}
+Test-Case 'Driver severity and vendor links are evidence based' {
+    Assert-True ((Get-DeviceSeverity 28) -eq 'Alta') 'Missing driver was not severe.'
+    Assert-True ((Get-DeviceSeverity 22) -eq 'Baja') 'Disabled device was not low severity.'
+    Assert-True ((Get-DeviceSeverity 1) -eq 'Media') 'Misconfigured device was not medium severity.'
+    $nvidia=Get-HardwareVendorLink 'PCI\VEN_10DE&DEV_2504'
+    Assert-True ($nvidia -and $nvidia.Name -eq 'NVIDIA' -and $nvidia.Url -match '^https://www\.nvidia\.com/') 'NVIDIA link missing or not official.'
+    $amd=Get-HardwareVendorLink 'PCI\VEN_1002&DEV_73DF'
+    Assert-True ($amd -and $amd.Url -match '^https://www\.amd\.com/') 'AMD link missing or not official.'
+    Assert-True ($null -eq (Get-HardwareVendorLink 'PCI\VEN_FFFF&DEV_0001')) 'Unknown vendor invented a link.'
+    Assert-True ((Get-DeviceErrorText 28) -match 'No hay controlador') 'Error text not explained.'
+}
+Test-Case 'Network assessment proposes only with measured evidence' {
+    $clean=[pscustomobject]@{
+        Adapters=@([pscustomobject]@{Name='Ethernet';Status='Up';Description='Intel Ethernet'})
+        Dns=@([pscustomobject]@{Interface='Ethernet';Servers=@('1.1.1.1')}); Stats=@()
+        GatewayPing=[pscustomobject]@{Available=$true;LossPercent=0;AvgMs=2}
+        InternetPing=[pscustomobject]@{Available=$true;AvgMs=15}
+        DnsTest=[pscustomobject]@{Available=$true;Ms=25;Name='x'}
+    }
+    $cleanItems=@(Get-RedAssessment $clean)
+    Assert-True ($cleanItems.Count -eq 1 -and $cleanItems[0].Decision -eq 'OMITIR') 'A healthy network produced a change proposal.'
+    $lossy=[pscustomobject]@{
+        Adapters=@([pscustomobject]@{Name='Wi-Fi';Status='Up';Description='Wireless'})
+        Dns=@([pscustomobject]@{Interface='Wi-Fi';Servers=@('9.9.9.9')}); Stats=@()
+        GatewayPing=[pscustomobject]@{Available=$true;LossPercent=25;AvgMs=40}
+        InternetPing=[pscustomobject]@{Available=$true;AvgMs=50}
+        DnsTest=[pscustomobject]@{Available=$true;Ms=30;Name='x'}
+    }
+    Assert-True (@(Get-RedAssessment $lossy | Where-Object {$_.Decision -eq 'DIAGNOSTICAR'}).Count -ge 1) 'Packet loss was not flagged for diagnosis.'
+    $slowDns=[pscustomobject]@{
+        Adapters=@([pscustomobject]@{Name='Ethernet';Status='Up';Description='Intel Ethernet'})
+        Dns=@([pscustomobject]@{Interface='Ethernet';Servers=@('8.8.8.8')}); Stats=@()
+        GatewayPing=[pscustomobject]@{Available=$true;LossPercent=0;AvgMs=2}
+        InternetPing=[pscustomobject]@{Available=$true;AvgMs=20}
+        DnsTest=[pscustomobject]@{Available=$true;Ms=250;Name='x'}
+    }
+    Assert-True (@(Get-RedAssessment $slowDns | Where-Object {$_.Decision -eq 'MANUAL'}).Count -eq 1) 'Slow DNS did not become a manual proposal.'
+    $unknown=[pscustomobject]@{Adapters=@();Dns=@();Stats=@();GatewayPing=[pscustomobject]@{Available=$false;LossPercent=$null;AvgMs=$null};InternetPing=[pscustomobject]@{Available=$false;AvgMs=$null};DnsTest=[pscustomobject]@{Available=$false;Ms=$null;Name='x'}}
+    Assert-True (@(Get-RedAssessment $unknown | Where-Object {$_.Decision -eq 'DIAGNOSTICAR'}).Count -ge 1) 'A disconnected network was not flagged.'
+}
+Test-Case 'Startup classification protects essential and unknown items' {
+    Assert-True ((Get-StartupClass 'SecurityHealth' 'C:\Windows\System32\SecurityHealthSystray.exe').Class -eq 'ESENCIAL') 'Security component not essential.'
+    Assert-True ((Get-StartupClass 'Steam' 'C:\Steam\steam.exe').Class -eq 'OPCIONAL') 'Steam not optional.'
+    Assert-True ((Get-StartupClass 'SunJavaUpdateSched' 'C:\Program Files\Java\jusched.exe').Class -eq 'PRESCINDIBLE') 'Java updater not disposable.'
+    Assert-True ((Get-StartupClass 'MiProgramaRaro' 'C:\Programas\raro.exe').Class -eq 'DESCONOCIDO') 'Unknown program was classified as safe.'
+    Assert-True ((Get-StartupClass 'OneDrive' 'C:\Users\x\OneDrive\OneDrive.exe').Class -eq 'RECOMENDADO') 'OneDrive not recommended.'
+}
+Test-Case 'Startup disable is journaled, verified and reverted' {
+    Prepare-Protection
+    $runKey='HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+    $script:FakeRegistry[$runKey]=New-Object PulsoFakeRegistryKey
+    $script:FakeRegistry[$runKey].Values['SunJavaUpdateSched']='C:\Program Files\Java\jusched.exe'
+    $script:FakeRegistry[$runKey].Kinds['SunJavaUpdateSched']=[Microsoft.Win32.RegistryValueKind]::String
+    $items=@(Get-StartupItems)
+    $target=@($items | Where-Object {$_.Name -eq 'SunJavaUpdateSched'})[0]
+    Assert-True ($target.Class -eq 'PRESCINDIBLE') 'Registry startup item was not classified.'
+    [void](Disable-StartupItem $target)
+    Assert-True (-not $script:FakeRegistry[$runKey].Values.ContainsKey('SunJavaUpdateSched')) 'Startup value was not removed.'
+    $saved=Get-Content -LiteralPath $script:SessionFile -Raw | ConvertFrom-Json
+    Assert-True (@($saved.Startup).Count -eq 1 -and $saved.Startup[0].OriginalValue -match 'jusched') 'Startup original was not journaled.'
+    [void](Undo-Startup $saved $script:SessionFile)
+    Assert-True ($script:FakeRegistry[$runKey].Values['SunJavaUpdateSched'] -match 'jusched') 'Startup value was not restored.'
+}
+Test-Case 'Startup disable rejects non-disposable and service items' {
+    Prepare-Protection
+    $essential=[pscustomobject]@{Name='SecurityHealth';Command='x';Source='Registro';Class='ESENCIAL';KeyPath='HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'}
+    Assert-Throws {Disable-StartupItem $essential} 'PRESCINDIBLES'
+    $service=[pscustomobject]@{Name='Spooler';Command='x';Source='Servicio automatico';Class='PRESCINDIBLE';KeyPath=''}
+    Assert-Throws {Disable-StartupItem $service} 'solo se analiza'
+}
+Test-Case 'DPC/ISR tools are detected, never simulated' {
+    $status=Get-DpcToolStatus
+    Assert-True ($status.WprUrl -match '^https://learn\.microsoft\.com/') 'WPR official URL missing.'
+    Assert-True ($status.WpaUrl -match '^https://learn\.microsoft\.com/') 'WPA official URL missing.'
+    Assert-True ($status.LatencyMonUrl -match '^https://www\.resplendence\.com/') 'LatencyMon official URL missing.'
+    Assert-True (-not $status.PSObject.Properties['MeasuredDpc']) 'A DPC measurement field was invented.'
+}
+Test-Case 'Previous menu options are preserved' {
+    $text=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Integrado.ps1') -Raw
+    for($n=1;$n -le 21;$n++){
+        Assert-True ([regex]::IsMatch($text, "(?m)Write-Host ' \s*" + $n + "  ")) ('Menu option ' + $n + ' missing.')
+    }
+}
+
+Test-Case 'Debloat applies only the allowlist and writes the report' {
+    Prepare-Protection
+    $detail=Invoke-DebloatWindows
+    Assert-True ($detail -match 'Ajustes aplicados y verificados: 11') 'Debloat did not report the expected tweaks.'
+    $adv=$script:FakeRegistry['HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced']
+    Assert-True ($adv.Values['Start_IrisRecommendations'] -eq 0) 'Start recommendations were not disabled.'
+    $explorer=$script:FakeRegistry['HKCU:\Software\Policies\Microsoft\Windows\Explorer']
+    Assert-True ($explorer.Values['DisableSearchBoxSuggestions'] -eq 1) 'Web search suggestions were not disabled.'
+    $report=Join-Path $script:DataRoot 'WINDOWS_DEBLOAT_REPORT.txt'
+    Assert-True ([IO.File]::Exists($report)) 'Debloat report was not created.'
+    $text=Get-Content -LiteralPath $report -Raw
+    Assert-True ($text -match 'Original:' -and $text -match 'Reversion: menu 10') 'Report lacks original values or revert instructions.'
+}
+Test-Case 'Debloat never touches global notifications, security or services' {
+    foreach($id in $script:DebloatIds){
+        $s=$script:Settings[$id]
+        Assert-True ($s.Name -ne 'ToastEnabled') 'Global toast notifications were disabled.'
+        Assert-True ($s.Path -notmatch 'CurrentControlSet\\Services|Windows Defender|WinDefend') 'A service or Defender key is in the debloat list.'
+        Assert-True ($s.Path -match '^HKCU:|^HKLM:\\SOFTWARE\\Policies') 'Debloat writes outside user or policy scope.'
+    }
+    foreach($t in @(Get-DebloatTaskList)){
+        Assert-True ($t.Name -notmatch '\bUpdate\b|Defender|Security|Servicing|Microsoft Store') 'A security or update task is in the debloat list.'
+    }
+}
+Test-Case 'Debloat scheduled task is exported, disabled and reverted' {
+    Prepare-Protection
+    [void](Invoke-DebloatTasks)
+    Assert-True ($script:Tasks[0].State -eq 'Disabled') 'Scheduled task was not disabled.'
+    $saved=Get-Content -LiteralPath $script:SessionFile -Raw | ConvertFrom-Json
+    Assert-True (@($saved.Tasks).Count -eq 1) 'Task was not journaled.'
+    Assert-True ([string]$saved.Tasks[0].Export -and [IO.File]::Exists([string]$saved.Tasks[0].Export)) 'Task XML was not exported.'
+    [void](Undo-DebloatTasks $saved $script:SessionFile)
+    Assert-True ($script:Tasks[0].State -eq 'Ready') 'Task was not restored to its original state.'
+}
+Test-Case 'Resume state skips steps completed before a reboot' {
+    Prepare-Protection
+    [void](Start-FaseRun $false)
+    Complete-FaseStep 'Paso simulado'
+    $script:Marker=$null
+    Invoke-PlanStep 'Paso simulado' { $script:Marker='ejecutado' }
+    Assert-True (-not $script:Marker) 'A completed step ran again after resume.'
+    [void](Start-FaseRun $true)
+    Assert-True (Test-FaseStepDone 'Paso simulado') 'Resume did not keep the completed step.'
+    [void](Start-FaseRun $false)
+    Assert-True (-not (Test-FaseStepDone 'Paso simulado')) 'A new run inherited old completed steps.'
+}
+Test-Case 'Hardware profile and decisions fit a laptop without WiFi' {
+    $inv=[pscustomobject]@{
+        Computer='TEST'; OS=[pscustomobject]@{Build='22631'}; System=[pscustomobject]@{IsLaptop=$true}
+        Cpu=[pscustomobject]@{Vendor='AuthenticAMD';Name='AMD Ryzen 7 5800H with Radeon Graphics'}
+        Gpus=@([pscustomobject]@{Vendor='NVIDIA'})
+        Ram=[pscustomobject]@{TotalMB=16384;Type='DDR4';Channels='Dual Channel'}
+        Storage=[pscustomobject]@{Disks=@([pscustomobject]@{BusType='NVMe';MediaType='SSD'})}
+        Network=@([pscustomobject]@{Description='Realtek PCIe GbE Family Controller'})
+        Problems=@()
+        Board=[pscustomobject]@{BiosMode='UEFI';SecureBoot='Habilitado';Tpm='Presente y habilitado'}
+    }
+    $profile=Get-HardwareProfile $inv
+    Assert-True ($profile.CpuVendor -eq 'AMD' -and $profile.IsLaptop) 'CPU vendor or laptop detection failed.'
+    Assert-True ($profile.HasWifi -eq $false -and $profile.HasNvme -and $profile.HasSsd) 'Storage or WiFi detection failed.'
+    $recs=@(Get-Recommendations $profile)
+    Assert-True (@($recs | Where-Object {$_.Item -eq 'WiFi y latencia' -and $_.Decision -eq 'Omitir'}).Count -eq 1) 'WiFi was proposed without an adapter.'
+    Assert-True (@($recs | Where-Object {$_.Item -match 'Plan de energia' -and $_.Reason -match 'Portatil'}).Count -eq 1) 'Laptop power decision is wrong.'
+    Assert-True (@($recs | Where-Object {$_.Item -match 'Secure Boot' -and $_.Decision -eq 'Omitir'}).Count -eq 1) 'Security settings were proposed for change.'
+    Assert-True (@($recs | Where-Object {$_.Item -match 'BIOS' -and $_.Decision -eq 'Manual'}).Count -ge 1) 'BIOS proposal missing.'
+}
+Test-Case 'New modules contain no downloader or remote execution' {
+    foreach($name in @('Inventario.ps1','Motor.ps1','Debloat.ps1','Rendimiento.ps1','Controladores.ps1','Red.ps1','Inicio.ps1')){
+        $text=Get-Content -LiteralPath (Join-Path $PSScriptRoot $name) -Raw
+        Assert-True ($text -notmatch 'Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|DownloadFile|DownloadString|Invoke-Expression|curl\.exe|wget') ('Downloader or dynamic execution found in ' + $name)
+    }
+}
+
+Test-Case 'Live WiFi, service and storage steps are simulated, never applied' {
+    Prepare-Protection
+    Execute-IntegratedPlan (New-IntegratedPlan (Get-V2Profile))
+    Assert-True ($script:WifiSteps -eq 4) 'WiFi steps were not the simulated ones.'
+    Assert-True ($script:ServiceSteps -eq 1 -and $script:StorageSteps -eq 1) 'Service/storage steps were not simulated.'
+}
+Test-Case 'Pagefile is written on the Windows drive, not a fixed C:' {
+    Assert-True ((Get-PageFileEntry) -eq ($env:SystemDrive + '\pagefile.sys 8192 8192')) 'Pagefile entry does not use the Windows drive.'
+}
+Test-Case 'Registry writes are verified by value, not only by presence' {
+    Assert-True (Test-RegValueSame 4294967295 -1 'DWord') 'Unsigned DWORD read back as -1 was rejected.'
+    Assert-True (Test-RegValueSame 24 24 'DWord') 'Equal DWORD rejected.'
+    Assert-True (Test-RegValueSame 'High' 'High' 'String') 'Equal strings rejected.'
+    Assert-True (Test-RegValueSame @('a 1 1') @('a 1 1') 'MultiString') 'Equal multistrings rejected.'
+    Assert-True (-not (Test-RegValueSame 24 -1 'DWord')) 'A different DWORD was accepted as applied.'
+    Assert-True (-not (Test-RegValueSame @('a') @('b') 'MultiString')) 'A different multistring was accepted as applied.'
+}
+Test-Case 'Before/after diagnostics compare only shared metrics' {
+    $before=[pscustomobject]@{RamFreeMB=2048;DiskFreeGB=10.5;ServicesRunning=200;Processes=210;StartupItems=9;BootMinutes=5}
+    $after=[pscustomobject]@{RamFreeMB=3072;DiskFreeGB=12.25;ServicesRunning=190;Processes=205;BootMinutes=6}
+    $rows=@(Compare-PulseSnapshot $before $after)
+    Assert-True ($rows.Count -eq 4) 'Metrics missing on one side were not skipped.'
+    $ram=@($rows | Where-Object {$_.Metrica -eq 'RAM libre'})[0]
+    Assert-True ($ram.Ahora -eq '3072' -and $ram.Cambio -eq '+1024 MB') 'RAM delta was not reported.'
+    $cpu=@($rows | Where-Object {$_.Metrica -eq 'Servicios activos'})[0]
+    Assert-True ($cpu.Cambio -eq '-10') 'Unitless service delta was not reported.'
+    Assert-True (-not @($rows | Where-Object {$_.Metrica -eq 'Apps de inicio'}).Count) 'Startup metric compared without a value.'
+}
+
+Test-Case 'Version 4.0.0 is declared and every module loads' {
+    Assert-True ($script:Version -eq '4.0.0') 'Version is not 4.0.0.'
+    foreach($fn in @('Invoke-ProcessosMode','Invoke-SaludMode','Invoke-FabricantesMode','Invoke-PlataformaMode','Invoke-GamingMode','Invoke-RedAvanzadaMode','Invoke-LimpiezaMode','Invoke-PerfilesMode','Invoke-CorrelacionMode','Get-DeepProfile','Get-AutoDecisions','Get-PlanScope')){
+        Assert-True ($null -ne (Get-Command $fn -ErrorAction SilentlyContinue)) ('Missing function: ' + $fn)
+    }
+}
+Test-Case 'New menu options 22 to 30 are present without removing older ones' {
+    $text=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Integrado.ps1') -Raw
+    for($n=1;$n -le 30;$n++){
+        Assert-True ([regex]::IsMatch($text, "(?m)Write-Host ' \s*" + $n + "  ")) ('Menu option ' + $n + ' missing.')
+    }
+    Assert-True ([regex]::IsMatch($text, "(?m)Write-Host ' \s*30  ")) 'Correlation menu option missing.'
+}
+Test-Case 'New modules contain no downloader or remote execution' {
+    foreach($name in @('Procesos.ps1','Salud.ps1','Fabricantes.ps1','Plataforma.ps1','Gaming.ps1','Limpieza.ps1','Perfiles.ps1','Correlacion.ps1')){
+        $text=Get-Content -LiteralPath (Join-Path $PSScriptRoot $name) -Raw
+        Assert-True ($text -notmatch 'Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|DownloadFile|DownloadString|Invoke-Expression|curl\.exe|wget') ('Downloader or dynamic execution found in ' + $name)
+    }
+}
+Test-Case 'APLICAR TODO honours the saved profile exclusions' {
+    $p=Get-V2Profile
+    foreach($prop in $p.PSObject.Properties){ if($prop.Name -ne 'Schema'){ $p.($prop.Name)=$false } }
+    $p.Visual=$true
+    Save-Json (Join-Path $script:DataRoot 'perfil-v2.json') $p
+    Prepare-Protection
+    Invoke-AllInOne
+    Assert-True (@($script:Session.Steps).Count -eq 1) ('APLICAR TODO ran ' + @($script:Session.Steps).Count + ' steps instead of only the profile ones.')
+    Assert-True (@($script:Session.Steps)[0].Name -match 'Animaciones') 'The only enabled category did not run.'
+}
+Test-Case 'Plan scope lists runs, exclusions and manual work separately' {
+    $p=Get-V2Profile
+    foreach($prop in $p.PSObject.Properties){ if($prop.Name -ne 'Schema'){ $p.($prop.Name)=$false } }
+    $p.Visual=$true; $p.Wifi=$true
+    $scope=Get-PlanScope $p
+    Assert-True (@($scope.Runs).Count -eq 2) 'Enabled categories were not listed.'
+    Assert-True (@($scope.Excluded).Count -eq 16) 'Excluded categories were not listed.'
+    Assert-True (@($scope.Runs) -notcontains 'Servicios innecesarios de Windows') 'An excluded category appears as runnable.'
+    Assert-True (@($scope.Manual | Where-Object { $_ -match 'BIOS' }).Count -ge 1) 'Manual BIOS guidance missing.'
+}
+Test-Case 'Service plan never disables SysMain or Windows Search on an HDD' {
+    $plan=@(Get-ServiceTuningPlan -StorageType 'HDD' -RamGB 16 -IsLaptop $false)
+    $sysmain=@($plan | Where-Object { $_.Service -eq 'SysMain' })[0]
+    $search=@($plan | Where-Object { $_.Service -eq 'WSearch' })[0]
+    Assert-True ($sysmain.Decision -eq 'OMITIR') 'SysMain was proposed for an HDD.'
+    Assert-True ($search.Decision -eq 'OMITIR') 'Windows Search was proposed for an HDD.'
+    $telemetry=@($plan | Where-Object { $_.Service -eq 'DiagTrack' })[0]
+    Assert-True ($telemetry.Decision -eq 'APLICAR') 'Telemetry was not proposed.'
+    foreach($row in $plan){
+        Assert-True ($row.Service -notmatch 'WinDefend|mpssvc|wuauserv|RpcSs|AudioSrv') 'A security, update, RPC or audio service is in the tuning list.'
+    }
+}
+Test-Case 'Service plan makes SysMain and Search manual on an SSD with enough RAM' {
+    $plan=@(Get-ServiceTuningPlan -StorageType 'NVMe' -RamGB 16 -IsLaptop $false)
+    $sysmain=@($plan | Where-Object { $_.Service -eq 'SysMain' })[0]
+    $search=@($plan | Where-Object { $_.Service -eq 'WSearch' })[0]
+    Assert-True ($sysmain.Decision -eq 'MANUAL') 'SysMain on SSD is not MANUAL.'
+    Assert-True ($search.Decision -eq 'MANUAL') 'Windows Search on SSD is not MANUAL.'
+    Assert-True ($sysmain.Reason -match 'no hay beneficio|no esta demostrado|pequeno' -or $sysmain.Reason.Length -gt 20) 'SysMain lacks a reason.'
+}
+Test-Case 'Service and process classification never guesses in favour of disabling' {
+    Assert-True ((Get-ServiceClassification 'RpcSs').Class -eq 'ESENCIAL') 'RPC is not essential.'
+    Assert-True ((Get-ServiceClassification 'WinDefend').Class -eq 'ESENCIAL') 'Defender is not essential.'
+    Assert-True ((Get-ServiceClassification 'ServicioDesconocidoXYZ').Class -eq 'DESCONOCIDO') 'Unknown service is not marked unknown.'
+    Assert-True ((Get-ProcessClassification 'jusched' '' '').Class -eq 'PRESCINDIBLE') 'Java updater is not disposable.'
+    Assert-True ((Get-ProcessClassification 'ProgramaRaroXYZ' '' '').Class -eq 'DESCONOCIDO') 'Unknown process is not marked unknown.'
+    Assert-True ((Get-ProcessClassification 'lsass' '' '').Class -eq 'ESENCIAL') 'lsass is not essential.'
+}
+Test-Case 'Integrity decision reads DISM output instead of assuming' {
+    $ok=Get-IntegrityDecision 'No se detectaron danos en el almacen de componentes.'
+    Assert-True ($ok.Decision -eq 'OMITIR') 'Healthy store was not omitted.'
+    $rep=Get-IntegrityDecision 'The component store is repairable.'
+    Assert-True ($rep.Decision -eq 'APLICAR') 'Repairable store was not flagged.'
+    $unknown=Get-IntegrityDecision 'texto sin sentido'
+    Assert-True ($unknown.Decision -eq 'DIAGNOSTICAR') 'Unknown output was interpreted as healthy.'
+    Assert-True ((Get-IntegrityDecision '').Decision -eq 'DIAGNOSTICAR') 'Empty output was interpreted.'
+}
+Test-Case 'Event analysis does not call one event a defective component' {
+    $one=@([pscustomobject]@{ProviderName='Microsoft-Windows-WHEA-Logger';Id=17;TimeCreated=(Get-Date)})
+    $rows=@(Get-EventAnalysis $one)
+    Assert-True ($rows.Count -eq 1 -and $rows[0].Categoria -match 'WHEA') 'WHEA event was not grouped.'
+    Assert-True ($rows[0].Significado -match 'unico|aislado') 'A single event was not qualified as isolated.'
+    $many=@(1..3 | ForEach-Object { [pscustomobject]@{ProviderName='Microsoft-Windows-WHEA-Logger';Id=17;TimeCreated=(Get-Date)} })
+    $rows=@(Get-EventAnalysis $many)
+    Assert-True ($rows[0].Eventos -eq 3 -and $rows[0].Significado -match 'Varios') 'Repeated WHEA events were not escalated.'
+    $none=@(Get-EventAnalysis @())
+    Assert-True ($none[0].Decision -eq 'OMITIR') 'Empty log was not reported as clean.'
+}
+Test-Case 'Pagefile decision never applies a fixed universal size' {
+    $low=Get-PagefileDecision 32 4 @('C:\pagefile.sys 8192 8192')
+    Assert-True ($low.Decision -eq 'OMITIR') 'Low disk did not block the change.'
+    $managed=Get-PagefileDecision 16 100 @()
+    Assert-True ($managed.Decision -eq 'OMITIR') 'System managed pagefile was not left alone.'
+    $big=Get-PagefileDecision 64 200 @('C:\pagefile.sys 8192 8192')
+    Assert-True ($big.Decision -eq 'OMITIR') 'A 64 GB machine was proposed a fixed pagefile.'
+    $small=Get-PagefileDecision 8 100 @('C:\pagefile.sys 1024 2048')
+    Assert-True ($small.Decision -eq 'MANUAL') 'Small RAM was not left as a manual decision.'
+    foreach($ram in @(4,8,16,32,64)){ foreach($free in @(5,50,500)){ Assert-True ((Get-PagefileDecision $ram $free @('C:\pagefile.sys 8192 8192')).Decision -ne 'APLICAR') 'A universal pagefile was applied.' } }
+}
+Test-Case 'DNS is not changed when it already resolves well' {
+    $good=Get-DnsDecision @('192.168.1.1') 20 15 'Cloudflare'
+    Assert-True ($good.Decision -eq 'OMITIR') 'A fast DNS was replaced.'
+    $slow=Get-DnsDecision @('192.168.1.1') 300 40 'Cloudflare'
+    Assert-True ($slow.Decision -eq 'APLICAR') 'A clearly slow DNS was not improved.'
+    $close=Get-DnsDecision @('192.168.1.1') 100 90 'Cloudflare'
+    Assert-True ($close.Decision -eq 'OMITIR') 'A marginal DNS difference was applied.'
+    $unknown=Get-DnsDecision @() $null 40 'Cloudflare'
+    Assert-True ($unknown.Decision -eq 'MANUAL') 'Unmeasured current DNS was changed.'
+    $nobest=Get-DnsDecision @() 100 $null ''
+    Assert-True ($nobest.Decision -eq 'OMITIR') 'DNS changed without any measurement.'
+}
+Test-Case 'Universal TCP tweaks are omitted and packet loss is diagnosed' {
+    $eth=Get-TcpTweakDecision 'Intel(R) Ethernet Controller I225-V' ([pscustomobject]@{Available=$true;AvgMs=1;JitterMs=1;LossPercent=0}) 'omitir'
+    Assert-True ($eth.Decision -eq 'OMITIR') 'Ethernet received universal TCP tweaks.'
+    $loss=Get-TcpTweakDecision 'Wireless LAN adapter Wi-Fi' ([pscustomobject]@{Available=$true;AvgMs=40;JitterMs=10;LossPercent=5}) 'omitir'
+    Assert-True ($loss.Decision -eq 'DIAGNOSTICAR') 'Packet loss was not diagnosed first.'
+    $jitter=Get-TcpTweakDecision 'Wireless LAN adapter Wi-Fi' ([pscustomobject]@{Available=$true;AvgMs=20;JitterMs=80;LossPercent=0}) 'omitir'
+    Assert-True ($jitter.Decision -eq 'DIAGNOSTICAR') 'High jitter was not diagnosed first.'
+}
+Test-Case 'Performance statistics use median and variability' {
+    $stats=Get-PerfStats @(1,2,3,4)
+    Assert-True ($stats.Count -eq 4 -and $stats.Mean -eq 2.5 -and $stats.Median -eq 2.5) 'Mean or median are wrong.'
+    Assert-True ($stats.Min -eq 1 -and $stats.Max -eq 4) 'Min or max are wrong.'
+    Assert-True ($stats.SpreadPercent -eq 120) 'Spread percentage is wrong.'
+    $empty=Get-PerfStats @()
+    Assert-True ($empty.Count -eq 0 -and $null -eq $empty.Median) 'Empty statistics were filled with zeros.'
+}
+Test-Case 'Metric comparison needs more than noise to declare a worsening' {
+    $before=@(
+        [pscustomobject]@{Metrics=@{'cpu.uso'=[pscustomobject]@{Value=10;Unit='%';Status='medido';Better='lower'}}},
+        [pscustomobject]@{Metrics=@{'cpu.uso'=[pscustomobject]@{Value=40;Unit='%';Status='medido';Better='lower'}}},
+        [pscustomobject]@{Metrics=@{'cpu.uso'=[pscustomobject]@{Value=70;Unit='%';Status='medido';Better='lower'}}}
+    )
+    $after=@(
+        [pscustomobject]@{Metrics=@{'cpu.uso'=[pscustomobject]@{Value=50;Unit='%';Status='medido';Better='lower'}}},
+        [pscustomobject]@{Metrics=@{'cpu.uso'=[pscustomobject]@{Value=50;Unit='%';Status='medido';Better='lower'}}},
+        [pscustomobject]@{Metrics=@{'cpu.uso'=[pscustomobject]@{Value=50;Unit='%';Status='medido';Better='lower'}}}
+    )
+    $cmp=Compare-MetricStats @(Get-AggregateMetrics $before) @(Get-AggregateMetrics $after)
+    Assert-True ($cmp.Verdict -eq 'Resultado no concluyente') 'Noise inside variability was declared a change.'
+    $stable=@(
+        [pscustomobject]@{Metrics=@{'cpu.uso'=[pscustomobject]@{Value=20;Unit='%';Status='medido';Better='lower'}}},
+        [pscustomobject]@{Metrics=@{'cpu.uso'=[pscustomobject]@{Value=20;Unit='%';Status='medido';Better='lower'}}},
+        [pscustomobject]@{Metrics=@{'cpu.uso'=[pscustomobject]@{Value=20;Unit='%';Status='medido';Better='lower'}}}
+    )
+    $worse=@(
+        [pscustomobject]@{Metrics=@{'cpu.uso'=[pscustomobject]@{Value=50;Unit='%';Status='medido';Better='lower'}}},
+        [pscustomobject]@{Metrics=@{'cpu.uso'=[pscustomobject]@{Value=50;Unit='%';Status='medido';Better='lower'}}},
+        [pscustomobject]@{Metrics=@{'cpu.uso'=[pscustomobject]@{Value=50;Unit='%';Status='medido';Better='lower'}}}
+    )
+    $cmp=Compare-MetricStats @(Get-AggregateMetrics $stable) @(Get-AggregateMetrics $worse)
+    Assert-True ($cmp.Verdict -eq 'Empeoramiento medible' -and $cmp.Worsened -eq 1) 'A clear worsening was not detected.'
+    Assert-True (@($cmp.Rows)[0].Tolerancia -ge 5) 'Tolerance is below the metric threshold.'
+}
+Test-Case 'Correlations are presented as correlation, not as proven cause' {
+    $w=@([pscustomobject]@{Metrica='RAM usada';Veredicto='empeora'})
+    $adj=@([pscustomobject]@{Kind='Registro';Id='Tips';Target='HKCU:\X \ Tips';Module='Microsoft extras';State='Applied'})
+    $rows=@(Get-CorrelationRows $w $adj)
+    Assert-True ($rows.Count -eq 1) 'Adjustment was not linked to the worsened metric.'
+    Assert-True ($rows[0].Conclusion -match 'Correlacion' -and $rows[0].Conclusion -match 'no demuestra') 'Correlation was presented as causation.'
+    $rows=@(Get-CorrelationRows $w @())
+    Assert-True ($rows[0].Conclusion -match 'Sin datos') 'Missing adjustments were not reported.'
+}
+Test-Case 'A single adjustment can be reverted without touching the rest' {
+    Prepare-Protection
+    Set-SavedSetting 'Tips'
+    Set-SavedSetting 'Suggestions'
+    $before=Get-RegState $script:Settings['Tips'].Path $script:Settings['Tips'].Name
+    Assert-True ($before.Existed -and [int]$before.Value -eq 0) 'Tips was not applied.'
+    $result=Undo-Adjustment 'Tips'
+    Assert-True ($result -match 'revertido') 'Undo-Adjustment did not report success.'
+    $tips=Get-RegState $script:Settings['Tips'].Path $script:Settings['Tips'].Name
+    Assert-True (-not $tips.Existed) 'Tips was not restored to absence.'
+    $sug=Get-RegState $script:Settings['Suggestions'].Path $script:Settings['Suggestions'].Name
+    Assert-True ($sug.Existed -and [int]$sug.Value -eq 0) 'A different adjustment was reverted too.'
+}
+Test-Case 'BIOS guide uses measured RAM speed and never claims to write UEFI' {
+    $report=[pscustomobject]@{ Board='B550-F'; BoardManufacturer='ASUSTeK'; BiosVendor='American Megatrends'; BiosVersion='3002'; BiosDate='2024-01-01'; BiosAgeMonths=24; BootMode='UEFI'; SecureBoot='Habilitado'; Tpm='Presente y listo'; Cpu='Ryzen 5 5600X'; CpuVendor='AMD'; Chipset='AMD B550'; Virtualization=$true; RamTotalGB=16; RamSpeedMHz=3200; RamConfiguredMHz=2400; RamModules=2; RamChannels='Dual Channel'; SupportUrl='https://www.asus.com/support/'; IsLaptop=$false; Battery=@() }
+    $rows=@(Get-BiosGuide $report)
+    $xmp=@($rows | Where-Object { $_.Ajuste -match 'XMP' })[0]
+    Assert-True ($xmp.Recomendado -eq 'MANUAL') 'XMP was automated.'
+    Assert-True ($xmp.Beneficio -match 'desactivado') 'XMP evidence from configured speed is missing.'
+    Assert-True ($xmp.Actual -match '2400') 'Current memory speed is missing.'
+    $sb=@($rows | Where-Object { $_.Ajuste -match 'Secure Boot' })[0]
+    Assert-True ($sb.Recomendado -match 'Mantener') 'Secure Boot was recommended for disabling.'
+    foreach($r in $rows){ Assert-True ($r.Donde -match 'varian|manual|BIOS') 'A BIOS path was presented as exact.' }
+}
+Test-Case 'RAM recommendations detect XMP off and never clean memory' {
+    $report=[pscustomobject]@{ TotalMB=16384; FreeMB=4096; UsedMB=12288; CommittedMB=17000; Modules=@(); ModuleCount=2; Type='DDR4'; Channels='Dual Channel'; SpeedMHz=3200; ConfiguredMHz=2400; Pagefile=@('C:\pagefile.sys 8192 8192'); PagefileManaged=$false; TopConsumers=@(); PressurePercent=75 }
+    $rows=@(Get-RamRecommendations $report)
+    Assert-True (@($rows | Where-Object { $_.Item -match 'XMP' }).Count -eq 1) 'XMP recommendation missing.'
+    Assert-True (@($rows | Where-Object { $_.Item -match 'Limpiadores' -and $_.Decision -eq 'OMITIR' }).Count -eq 1) 'RAM cleaners were not rejected.'
+    Assert-True (@($rows | Where-Object { $_.Item -match 'paginacion' }).Count -eq 1) 'Pagefile decision missing.'
+    Assert-True (@($rows | Where-Object { $_.Decision -eq 'APLICAR' }).Count -eq 0) 'RAM recommendations applied something automatically.'
+}
+Test-Case 'Storage recommendations protect data and reactivate only TRIM' {
+    $inv=[pscustomobject]@{ Storage=[pscustomobject]@{
+        Disks=@(
+            [pscustomobject]@{ Name='KIOXIA'; MediaType='SSD'; BusType='NVMe'; SizeGB=953; Health='Unhealthy'; Firmware='ECFA12'; PowerOnHours=100; TemperatureC=45; Wear=85 },
+            [pscustomobject]@{ Name='WD'; MediaType='HDD'; BusType='SATA'; SizeGB=2000; Health='Healthy'; Firmware='01'; PowerOnHours=9000; TemperatureC=38; Wear=$null }
+        )
+        Volumes=@([pscustomobject]@{ Letter='C:'; FileSystem='NTFS'; FreeGB=5; SizeGB=953 })
+        Trim='Deshabilitado'
+    } }
+    $rows=@(Get-StorageRecommendations $inv)
+    Assert-True (@($rows | Where-Object { $_.Decision -eq 'APLICAR' -and $_.Item -eq 'TRIM' }).Count -eq 1) 'TRIM was not proposed.'
+    Assert-True (@($rows | Where-Object { $_.Item -match 'Salud' -and $_.Decision -eq 'MANUAL' }).Count -eq 1) 'Unhealthy disk was not flagged as manual.'
+    Assert-True (@($rows | Where-Object { $_.Item -match 'Desgaste' -and $_.Decision -eq 'MANUAL' }).Count -eq 1) 'Wear was not flagged.'
+    Assert-True (@($rows | Where-Object { $_.Item -match 'Espacio libre' -and $_.Decision -eq 'APLICAR' }).Count -eq 1) 'Low free space was not reported.'
+    Assert-True (@($rows | Where-Object { $_.Decision -eq 'APLICAR' -and $_.Item -match 'firmware|Firmware' }).Count -eq 0) 'A firmware update was automated.'
+}
+Test-Case 'GPU profiles differ per use and stay manual' {
+    $gaming=@(Get-GpuProfilePlan 'NVIDIA' 'GAMING')
+    $low=@(Get-GpuProfilePlan 'NVIDIA' 'BAJO CONSUMO')
+    $max=@(Get-GpuProfilePlan 'NVIDIA' 'MAXIMO RENDIMIENTO')
+    $lat=@(Get-GpuProfilePlan 'NVIDIA' 'LATENCIA REDUCIDA')
+    Assert-True ($gaming.Count -ge 4) 'NVIDIA guide is empty.'
+    $gPower=@($gaming | Where-Object { $_.Ajuste -match 'energia' })[0]
+    $lPower=@($low | Where-Object { $_.Ajuste -match 'energia' })[0]
+    Assert-True ($gPower.Valor -ne $lPower.Valor) 'Power profile does not change between GAMING and LOW POWER.'
+    $gLat=@($lat | Where-Object { $_.Ajuste -match 'baja latencia' })[0]
+    Assert-True ($gLat.Valor -match 'Ultra') 'LATENCIA profile is not the lowest latency.'
+    foreach($r in $gaming){ Assert-True ($r.Donde -match 'Panel|Configuracion|Adrenalin|Arc') 'A setting lacks its official panel location.' }
+    Assert-True (@(Get-GpuProfilePlan 'AMD' 'GAMING').Count -ge 4) 'AMD guide is empty.'
+    Assert-True (@(Get-GpuProfilePlan 'Intel' 'GAMING').Count -ge 2) 'Intel guide is empty.'
+    Assert-True (@(Get-GpuProfilePlan 'Otro' 'GAMING').Count -eq 0) 'An unknown vendor received invented settings.'
+}
+Test-Case 'Gaming decisions protect security and keep capture when recording exists' {
+    $display=[pscustomobject]@{ Gpus=@([pscustomobject]@{ Gpu='RTX 3060'; Vendor='NVIDIA'; Width=1920; Height=1080; RefreshHz=144; Status='Ok' }); Supported=@(); MaxRefreshHz=165 }
+    $state=[pscustomobject]@{ GameMode=1; CaptureEnabled=1; GameDvrEnabled=1; Hags=2; GameBarInstalled=$true; XboxServices=@(); StreamingTools=@('OBS Studio'); CapturesFolder='' }
+    $rows=@(Get-GamingDecisions $state $display ([pscustomobject]@{ IsLaptop=$false }))
+    Assert-True (@($rows | Where-Object { $_.Item -match 'Captura' -and $_.Decision -eq 'MANUAL' }).Count -eq 1) 'Capture was disabled while a recorder is installed.'
+    Assert-True (@($rows | Where-Object { $_.Item -match 'Antivirus|firewall' -and $_.Decision -eq 'BLOQUEADO POR SEGURIDAD' }).Count -eq 1) 'Security was not blocked.'
+    Assert-True (@($rows | Where-Object { $_.Item -match 'FPS' -and $_.Decision -eq 'DIAGNOSTICAR' }).Count -eq 1) 'FPS were promised without measurement.'
+    Assert-True (@($rows | Where-Object { $_.Decision -eq 'APLICAR' -and $_.Item -match 'G-SYNC|FreeSync' }).Count -eq 0) 'A monitor feature was automated.'
+}
+Test-Case 'Smart profiles exist and only enable their own categories' {
+    Assert-True ($script:SmartProfileNames.Count -eq 8) 'There are not eight profiles.'
+    $g=Get-SmartProfile 'GAMING'
+    Assert-True ($g.Profile.Gaming -eq $true -and $g.Profile.WindowsOld -eq $false -and $g.Profile.TempCaches -eq $true) 'GAMING flags are wrong.'
+    $s=Get-SmartProfile 'MAXIMA ESTABILIDAD'
+    Assert-True ($s.Profile.Services -eq $false -and $s.Profile.Wifi -eq $false -and $s.Profile.Diagnostics -eq $true -and $s.Profile.Visual -eq $false) 'MAXIMA ESTABILIDAD enables risky categories.'
+    $p=Get-SmartProfile 'PERSONALIZADO'
+    Assert-True ($null -ne $p.Profile.Visual) 'Custom profile did not load the saved profile.'
+    Assert-Throws { Get-SmartProfile 'INVENTADO' } 'Perfil no valido'
+    foreach($name in $script:SmartProfileNames){
+        $sp=Get-SmartProfile $name
+        foreach($key in @($script:SmartProfileCategories[$name])){ Assert-True ($sp.Profile.$key -eq $true) ('Category ' + $key + ' is not enabled in ' + $name) }
+    }
+}
+Test-Case 'Profile compatibility removes WiFi and warns about laptops' {
+    $desktop=[pscustomobject]@{ HasWifi=$false; HasHdd=$false; HasSsd=$true; IsLaptop=$false; GpuVendors=@('NVIDIA') }
+    $p=Get-SmartProfile 'GAMING'
+    $compat=Get-ProfileCompatibility 'GAMING' $p.Profile $desktop
+    Assert-True ($compat.Profile.Wifi -eq $false) 'WiFi stayed enabled without an adapter.'
+    Assert-True (@($compat.Rows | Where-Object { $_.Item -eq 'WiFi' -and $_.Decision -eq 'OMITIR' }).Count -eq 1) 'The WiFi omission lacks a reason.'
+    $laptop=[pscustomobject]@{ HasWifi=$true; HasHdd=$false; HasSsd=$true; IsLaptop=$true; GpuVendors=@('AMD') }
+    $c2=Get-ProfileCompatibility 'MAXIMO RENDIMIENTO' (Get-SmartProfile 'MAXIMO RENDIMIENTO').Profile $laptop
+    Assert-True (@($c2.Rows | Where-Object { $_.Item -match 'MAXIMO' -and $_.Decision -eq 'MANUAL' }).Count -eq 1) 'Laptop warning missing for max performance.'
+    $hd=[pscustomobject]@{ HasWifi=$true; HasHdd=$true; HasSsd=$false; IsLaptop=$false; GpuVendors=@() }
+    $c3=Get-ProfileCompatibility 'GAMING' (Get-SmartProfile 'GAMING').Profile $hd
+    Assert-True (@($c3.Rows | Where-Object { $_.Item -eq 'Servicios' }).Count -eq 1) 'HDD services caveat missing.'
+}
+Test-Case 'Deep profile and seven-state decisions cover unavailable hardware' {
+    $inv=[pscustomobject]@{
+        Computer='TEST'; OS=[pscustomobject]@{Build='22631'}; System=[pscustomobject]@{IsLaptop=$false}
+        Cpu=[pscustomobject]@{Vendor='AuthenticAMD';Name='AMD Ryzen 5 5600X';Cores=6;Threads=12;Generation='Ryzen serie 5'}
+        Gpus=@([pscustomobject]@{Vendor='NVIDIA';Name='NVIDIA GeForce RTX 3060';VramMB=4095})
+        Ram=[pscustomobject]@{TotalMB=16384;Type='DDR4';Channels='Dual Channel';SpeedMHz=3200;ConfiguredMHz=2400;Modules=@();ModuleCount=2}
+        Storage=[pscustomobject]@{ Disks=@([pscustomobject]@{Name='KIOXIA';MediaType='SSD';BusType='NVMe';Health='Healthy';Wear=4;TemperatureC=40;Firmware='1';PowerOnHours=100}); Trim='Habilitado' }
+        Network=@([pscustomobject]@{Description='Intel I225-V'})
+        Problems=@()
+        Board=[pscustomobject]@{Manufacturer='ASUSTeK';Model='B550-F';BiosVendor='AMI';BiosVersion='3002';BiosDate='2024-01-01';BiosMode='UEFI';SecureBoot='Habilitado';Tpm='Presente y listo'}
+    }
+    $deep=Get-DeepProfile $inv
+    Assert-True ($deep.CpuCores -eq 6 -and $deep.CpuThreads -eq 12) 'Deep CPU data missing.'
+    Assert-True ($deep.VramMB -eq 4095 -and $deep.RamGB -eq 16) 'Deep GPU or RAM data missing.'
+    Assert-True (@($deep.SmartWarnings).Count -eq 0) 'Healthy disk produced SMART warnings.'
+    $rows=@(Get-AutoDecisions $deep)
+    Assert-True (@($rows | Where-Object { $_.State -eq 'MANUAL' -and $_.Item -match 'BIOS' }).Count -eq 1) 'BIOS is not MANUAL.'
+    Assert-True (@($rows | Where-Object { $_.State -eq 'BLOQUEADO POR SEGURIDAD' -and $_.Item -match 'Overclock' }).Count -eq 1) 'Overclock is not blocked.'
+    Assert-True (@($rows | Where-Object { $_.State -eq 'OMITIR' -and $_.Item -match 'TCP' }).Count -eq 1) 'TCP tweaks are not omitted.'
+    Assert-True (@($rows | Where-Object { $_.State -eq 'MANUAL' -and $_.Item -eq 'Perfil de memoria XMP/EXPO' }).Count -eq 1) 'XMP off was not detected from the measured speeds.'
+    Assert-True (@($rows | Where-Object { $_.State -eq 'NO COMPATIBLE' -and $_.Item -match 'Intel Application' }).Count -eq 1) 'Intel-only feature was offered on AMD.'
+    Assert-True (@($rows | Where-Object { $_.State -eq 'NO DISPONIBLE' -and $_.Item -match 'Temperaturas' }).Count -eq 1) 'Missing sensors were not reported as unavailable.'
+    Assert-True (@($rows | Where-Object { $_.State -eq 'DIAGNOSTICAR' -and $_.Item -match 'Linea base' }).Count -eq 1) 'Missing baseline was not flagged.'
+}
+Test-Case 'Unused Windows features never include Store, Defender or Update' {
+    $rows=@(Get-UnusedFeatureReport)
+    Assert-True (@($rows | Where-Object { $_.Componente -match 'Store' -and $_.Decision -eq 'BLOQUEADO POR SEGURIDAD' }).Count -eq 1) 'Store was not protected.'
+    Assert-True (@($rows | Where-Object { $_.Componente -match 'OneDrive' }).Count -eq 1) 'OneDrive was not evaluated.'
+    foreach($row in $rows){
+        if($row.Id){ Assert-True ($script:Settings.ContainsKey($row.Id)) ('Unknown setting id: ' + $row.Id) }
+        Assert-True ($row.Decision -ne 'APLICAR' -or $row.Id) 'An applicable row has no setting id.'
+    }
 }
 
 $failed=@($script:Results | Where-Object {-not $_.Passed})

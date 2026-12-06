@@ -31,12 +31,12 @@ $script:ExtraSettings=@{
 foreach($id in $script:ExtraSettings.Keys){$script:Settings[$id]=$script:ExtraSettings[$id]}
 $script:VisualIds=@('Animation','Transparency','TaskbarAnimations','VisualCustom','AeroPeek','SelectionAlpha','ListShadow')
 $script:MicrosoftIds=@('ExplorerAds','SilentApps','Tips','Suggestions','AdsId','Personalized','SuggestedToasts','SetupPrompts','SoftLanding','PaneSuggestions')
-$script:ProfileLabels=@{Visual='Animaciones/efectos';MicrosoftExtras='Widgets y sugerencias';Background='Segundo plano UWP/Edge y P2P';Gaming='Modo Juego sin grabacion';AI='Funciones de IA compatibles';RemoveOptionalApps='Apps opcionales seleccionadas por la lista';TempCaches='Temporales y caches antiguas';Components='Componentes sustituidos de actualizaciones';WindowsOld='Windows.old de la unidad Windows (confirmacion nativa)';DeliveryCache='Cache de distribucion de actualizaciones';DriveOptimization='Optimizar HDD/SSD del sistema';Power='Plan de energia segun equipo';Wifi='WiFi y latencia de red (tipo ExitLag local)';Services='Servicios innecesarios de Windows';Storage='Pagefile, almacenamiento reservado y papelera';FiveM='Caches de FiveM/GTA V'}
+$script:ProfileLabels=@{Visual='Animaciones/efectos';MicrosoftExtras='Widgets y sugerencias';Background='Segundo plano UWP/Edge y P2P';Gaming='Modo Juego sin grabacion';AI='Funciones de IA compatibles';RemoveOptionalApps='Apps opcionales seleccionadas por la lista';TempCaches='Temporales y caches antiguas';Components='Componentes sustituidos de actualizaciones';WindowsOld='Windows.old de la unidad Windows (confirmacion nativa)';DeliveryCache='Cache de distribucion de actualizaciones';DriveOptimization='Optimizar HDD/SSD del sistema';Power='Plan de energia segun equipo';Wifi='WiFi y latencia de red (tipo ExitLag local)';Services='Servicios innecesarios de Windows';Storage='Pagefile, almacenamiento reservado y papelera';FiveM='Caches de FiveM/GTA V';Debloat='Windows limpio: anuncios, notificaciones y tareas';Diagnostics='Medicion inicial, medicion final y diagnostico de controladores/inicio'}
 $script:DefaultProfile=[pscustomobject]@{
     Schema=2; Visual=$true; MicrosoftExtras=$true; Background=$true; Gaming=$true; AI=$true
     RemoveOptionalApps=$true; TempCaches=$true; Components=$true; WindowsOld=$true
     DeliveryCache=$true; DriveOptimization=$true; Power=$true
-    Wifi=$true; Services=$true; Storage=$true; FiveM=$true
+    Wifi=$true; Services=$true; Storage=$true; FiveM=$true; Debloat=$true; Diagnostics=$true
 }
 
 function Assert-AllowedSetting([string]$Path,[string]$Name){
@@ -285,6 +285,31 @@ function Assert-OwnedCleanupProfile([string]$Mode,[int]$ProfileId=0){
         } elseif($value -ne 0){throw 'El perfil tiene un valor de seleccion no valido.'}
     }
 }
+function Test-NativeProcessExited($Process){
+    try{return [bool]$Process.HasExited}catch{return $true}
+}
+function Wait-CleanupProcess($Process){
+    # cleanmgr puede quedarse en una ventana que nunca se pinta: sin CPU ni disco no avanza y la ejecucion no terminaria nunca.
+    $stallMinutes=10;$limitMinutes=180;$limite=(Get-Date).AddMinutes($limitMinutes)
+    $lastSignature=$null;$lastChange=Get-Date
+    while(-not (Test-NativeProcessExited $Process)){
+        if((Get-Date) -gt $limite){
+            try{Stop-Process -Id $Process.Id -Force -ErrorAction Stop;Write-Audit 'cleanmgr supero el limite de 3 horas y se cerro.'}catch{}
+            throw ('STALLED: cleanmgr siguio mas de '+$limitMinutes+' minutos. Se cerro sin dar la fase por completada.')
+        }
+        $exited=$false
+        try{$exited=$Process.WaitForExit(5000)}catch{$exited=$true}
+        if($exited){break}
+        $signature=$null
+        try{$Process.Refresh();$signature=[string]$Process.TotalProcessorTime.Ticks+'/'+[string]$Process.ReadTransferCount+'/'+[string]$Process.WriteTransferCount}catch{$signature=$null}
+        if($signature -and $signature -ne $lastSignature){$lastSignature=$signature;$lastChange=Get-Date}
+        elseif(((Get-Date)-$lastChange).TotalMinutes -ge $stallMinutes){
+            try{Stop-Process -Id $Process.Id -Force -ErrorAction Stop;Write-Audit 'cleanmgr llevaba 10 minutos sin CPU ni disco y se cerro.'}catch{}
+            throw ('STALLED: cleanmgr no trabajo nada durante '+$stallMinutes+' minutos (ninguna CPU ni lectura/escritura de disco). Se cerro para no dejar la ejecucion colgada; la fase no se da por completada.')
+        }
+    }
+    try{return $Process.ExitCode}catch{return -1}
+}
 function Invoke-WindowsNative([string]$Action,[int]$ProfileId=0){
     Assert-Protection
     if($Action -in @('Components','Cleanmgr','PreviousInstallationUI') -and (Test-PendingReboot)){throw 'BLOCKED: reinicio pendiente; no se inicia una limpieza de sistema.'}
@@ -308,11 +333,27 @@ function Invoke-WindowsNative([string]$Action,[int]$ProfileId=0){
     $id=[guid]::NewGuid().ToString('N').Substring(0,8)
     $out=Join-Path $script:DataRoot ('native-'+$Action+'-'+$id+'.out.log')
     $err=Join-Path $script:DataRoot ('native-'+$Action+'-'+$id+'.err.log')
-    Write-Info ('Windows: '+$Action+'. Puede tardar varios minutos. No cierres esta ventana.')
-    $p=Start-Process -FilePath $exe -ArgumentList $args -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -Wait
-    $code=$p.ExitCode
-    if($code -notin @(0,3010)){throw ('Windows '+$Action+' devolvio '+$code+'. Consulta '+$out+' y '+$err)}
+    $gui=$Action -in @('Cleanmgr','PreviousInstallationUI')
+    if($gui){
+        Write-Info ('Windows: '+$Action+'. Se abre la ventana del Liberador de espacio en disco; si no la ves, buscala en la barra de tareas.')
+        $p=Start-Process -FilePath $exe -ArgumentList $args -PassThru -WindowStyle Normal
+    } else {
+        Write-Info ('Windows: '+$Action+'. Puede tardar varios minutos. No cierres esta ventana.')
+        $p=Start-Process -FilePath $exe -ArgumentList $args -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -Wait
+    }
+    if($Action -eq 'Cleanmgr'){$code=Wait-CleanupProcess $p}
+    else {
+        $running=$true
+        try{$running=-not $p.HasExited}catch{$running=$false}
+        if($running){$p.WaitForExit()}
+        $code=$p.ExitCode
+    }
+    if($code -notin @(0,3010)){
+        if($gui){throw ('Windows '+$Action+' devolvio '+$code+'. La ventana se cerro, se cancelo o se interrumpio; la fase no se da por completada.')}
+        throw ('Windows '+$Action+' devolvio '+$code+'. Consulta '+$out+' y '+$err)
+    }
     if($code -eq 3010){return 'Windows termino y solicita reinicio. No se reiniciara automaticamente.'}
+    if($gui){return 'Windows termino con codigo 0.'}
     return ('Windows termino con codigo 0. Registro: '+$out)
 }
 function Invoke-SystemCleanup([bool]$IncludeOld){
@@ -433,14 +474,25 @@ function Invoke-RecallRemoval {
     return 'Recall desactivado mediante DISM/Windows. Puede requerir reinicio. Sus capturas anteriores pueden eliminarse; el deshacer local no las recupera.'
 }
 function Invoke-RegistryGroup([string[]]$Ids){foreach($id in $Ids){Set-SavedSetting $id};return ('Escritos y leidos de nuevo '+$Ids.Count+' ajustes. Una politica puede depender de edicion/version o requerir cerrar sesion.')}
-function Invoke-PlanStep([string]$Name,[scriptblock]$Work){
+function Invoke-PlanStep([string]$Name,[scriptblock]$Work,$Argument){
     Assert-Protection;Ensure-V2Journal
+    if(Test-FaseStepDone $Name){
+        Write-Host ''
+        Write-Host ('>>> '+$Name+' (ya completado en la ejecucion anterior; se omite)') -ForegroundColor DarkGray
+        return
+    }
     $step=[pscustomobject]@{Name=$Name;Started=(Get-Date -Format o);State='Running';Detail=''}
     $script:Session.Steps=@($script:Session.Steps)+@($step);Save-Session
+    $script:StepIndex++
+    if($script:StepTotal -lt $script:StepIndex){$script:StepTotal=$script:StepIndex}
+    $progress=''
+    if($script:StepTotal -gt 0){$progress='['+$script:StepIndex+'/'+$script:StepTotal+'] '}
+    $elapsed=''
+    if($script:RunStart){$elapsed=' (+'+[int]((Get-Date)-$script:RunStart).TotalSeconds+'s)'}
     Write-Host ''
-    Write-Host ('>>> '+$Name) -ForegroundColor Cyan
+    Write-Host ('>>> '+$progress+$Name+$elapsed) -ForegroundColor Cyan
     try {
-        $output=@(& $Work);$detail=($output | ForEach-Object {[string]$_}) -join ' '
+        $output=@(& $Work $Argument);$detail=($output | ForEach-Object {[string]$_}) -join ' '
         $step.State='Completed';$step.Detail=$detail
         if($detail -match '^NOT-APPLICABLE:'){$step.State='NotApplicable'}
         elseif($detail -match '^SKIPPED:'){$step.State='Skipped'}
@@ -451,7 +503,10 @@ function Invoke-PlanStep([string]$Name,[scriptblock]$Work){
         if($step.Detail -match '^BLOCKED:'){$step.State='Blocked'}
         elseif($step.Detail -match '^PARTIAL:'){$step.State='Partial'}
         Write-Warn ($step.State+': '+$step.Detail)
-    } finally {Save-Session;Write-Audit ('Paso '+$Name+': '+$step.State+'; '+$step.Detail)}
+    } finally {
+        Save-Session;Write-Audit ('Paso '+$Name+': '+$step.State+'; '+$step.Detail)
+        if($step.State -in @('Completed','NotApplicable','Skipped')){Complete-FaseStep $Name}
+    }
 }
 function New-IntegratedPlan($Profile){
     $cap=Get-WindowsCapabilities
@@ -460,6 +515,34 @@ function New-IntegratedPlan($Profile){
     $apps=@($apps | Sort-Object PackageFullName -Unique)
     $preview=@();if($Profile.TempCaches){$preview=@(Get-CleanupPreview)}
     return [pscustomobject]@{Profile=$Profile;Capabilities=$cap;Apps=$apps;CachePreview=$preview;OldWindows=@(Get-OldWindowsLocations);PendingReboot=(Test-PendingReboot)}
+}
+function Get-PlanScope($Profile){
+    # Que categorias se ejecutan, cuales estan excluidas y que requiere intervencion manual.
+    $runs=@();$excluded=@();$manual=@()
+    foreach($prop in $Profile.PSObject.Properties){
+        if($prop.Name -eq 'Schema'){continue}
+        $label=$script:ProfileLabels[$prop.Name]
+        if(-not $label){$label=$prop.Name}
+        if($prop.Value -eq $true){$runs+=$label}else{$excluded+=$label}
+    }
+    $manual+=@('BIOS/UEFI (XMP/EXPO, Resizable BAR, PBO): se revisa en la BIOS con la guia de la opcion 25.')
+    $manual+=@('GPU (energia, G-SYNC, Anti-Lag): se ajusta en el panel oficial desde la opcion 24.')
+    $manual+=@('Servicios SysMain y Windows Search: solo se proponen con evidencia de hardware y decision propia.')
+    $manual+=@('Papelera, Windows.old y caches de juegos: requieren confirmacion aparte; no se vacian solas.')
+    return [pscustomobject]@{ Runs=@($runs); Excluded=@($excluded); Manual=@($manual) }
+}
+function Show-PlanScope($Profile){
+    $scope=Get-PlanScope $Profile
+    Write-Info 'ALCANCE EXACTO DEL PLAN (el perfil del menu 12 manda)'
+    Write-Host '  SE EJECUTA:' -ForegroundColor Green
+    foreach($r in @($scope.Runs)){Write-Host ('    + '+$r)}
+    if(@($scope.Excluded).Count){
+        Write-Host '  EXCLUIDO (no se ejecutara):' -ForegroundColor DarkGray
+        foreach($r in @($scope.Excluded)){Write-Host ('    - '+$r) -ForegroundColor DarkGray}
+    } else { Write-Host '  No hay categorias excluidas.' -ForegroundColor DarkGray }
+    Write-Host '  REQUIERE TU INTERVENCION (no automatizable o delicado):' -ForegroundColor Yellow
+    foreach($r in @($scope.Manual)){Write-Host ('    ! '+$r) -ForegroundColor Yellow}
+    return $scope
 }
 function Show-IntegratedPreview($Plan){
     $p=$Plan.Profile
@@ -475,13 +558,15 @@ function Show-IntegratedPreview($Plan){
         Write-Warn 'PERMANENTE: pierdes Volver a la version anterior. Revisa Windows.old\Users y copia antes cualquier archivo antiguo que necesites.'
         Write-Host ('Windows.old detectado: '+($Plan.OldWindows -join ', '))
     }
+    if($p.Diagnostics){Write-Warn 'Diagnosticos: se mide una linea base al empezar y se compara al final. Puede tardar unos segundos por muestra; no se ejecutan herramientas externas ni pruebas prolongadas.'}
+    if($p.Debloat){Write-Warn 'Windows limpio: desactiva sugerencias, anuncios, historial de actividad, busqueda web y tareas de telemetria (se exportan antes). Las notificaciones de seguridad, Defender, Windows Update y Microsoft Store NO se tocan.'}
     if($p.AI){Write-Warn 'IA: Copilot, Recall y Paint segun disponibilidad. Recall puede borrar sus capturas. No afecta IA de terceros; Click to Do solo usa politica cuando se detecta Insider compatible.'}
     if($p.Background){Write-Warn 'Segundo plano: apps UWP y Edge. Puede afectar notificaciones de esas apps; no desactiva servicios esenciales.'}
     if($p.Power){Write-Warn 'Energia: Alto rendimiento en sobremesa si existe; Equilibrado en portatil. Puede aumentar consumo, calor y ruido, sin garantizar mas FPS.'}
     if($p.Gaming){Write-Warn 'Juegos: Modo Juego activado y captura Game DVR desactivada. No elimina Steam/Epic, partidas ni bibliotecas de juegos.'}
-    if($p.Wifi){Write-Warn 'WiFi: se ajusta el adaptador, se desactiva el ahorro de energia, se mide y se fija el DNS mas rapido y se baja la metrica. Las tarjetas de cable NO se desactivan: el Ethernet sigue funcionando. Todo reversible desde el menu 10.'}
-    if($p.Services){Write-Warn 'Servicios: se deshabilitan telemetria, indexado, SysMain, informes de error, mapas, demo, registro remoto y cartera. No se tocan Defender, Firewall, Update, UAC ni drivers.'}
-    if($p.Storage){Write-Warn 'Almacenamiento: pagefile a 8 GB (necesita reinicio), almacenamiento reservado desactivado y PAPELERA VACIADA (no se recupera con el deshacer).'}
+    if($p.Wifi){Write-Warn 'WiFi: se ajusta el radio del adaptador y el ahorro de energia; despues se MIDE latencia, jitter y DNS. El DNS solo se cambia si la medicion demuestra mejora y no se aplican ajustes TCP universales. Las tarjetas de cable NO se desactivan. Todo reversible desde el menu 10.'}
+    if($p.Services){Write-Warn 'Servicios: solo se deshabilitan los PRESCINDIBLE segun tu disco y RAM (telemetria, informes de error, mapas, demo, registro remoto y cartera). SysMain y Windows Search NO se desactivan solos: se deciden en la opcion 22. No se tocan Defender, Firewall, Update, UAC ni drivers.'}
+    if($p.Storage){Write-Warn 'Almacenamiento: el pagefile NO se fija con un tamano universal; se informa de la decision segun RAM y espacio libre. Se desactiva el almacenamiento reservado (reversible). La PAPELERA NO se vacia aqui: es una accion aparte con vista previa (opcion 28).'}
     if($p.FiveM){
         $fm=@(Get-FiveMPreview)
         if($fm.Count){
@@ -508,37 +593,56 @@ function Save-IntegratedReport {
     $script:Session.Steps | Select-Object Name,State | Format-Table -AutoSize | Out-Host
     return $file
 }
-function Execute-IntegratedPlan($Plan){
-    Assert-Protection
-    $p=$Plan.Profile;$cap=$Plan.Capabilities
-    try {
-    if($p.Visual){Invoke-PlanStep 'Animaciones y efectos reales de Windows' {Invoke-VisualEffects}}
-    if($p.MicrosoftExtras){Invoke-PlanStep 'Widgets y sugerencias de Microsoft' {Invoke-RegistryGroup ($script:MicrosoftIds+@(Get-WidgetIds $cap))}}
-    if($p.Background){Invoke-PlanStep 'Apps/Edge en segundo plano y P2P de actualizaciones' {Invoke-RegistryGroup @('BackgroundApps','EdgeBackground','EdgeStartup','DeliveryPeers')}}
-    if($p.Gaming){Invoke-PlanStep 'Modo Juego sin captura Game DVR' {Invoke-RegistryGroup @('GameMode','GameCapture','GameDVR')}}
+function Get-IntegratedSteps($Plan){
+    # Lista ordenada de pasos: permite mostrar progreso y reanudar tras un reinicio.
+    $p=$Plan.Profile;$cap=$Plan.Capabilities;$steps=@()
+    if($p.Diagnostics){$steps+=@{Name='Medicion de rendimiento (linea base)';Work={Invoke-PlanBaseline}}}
+    if($p.Visual){$steps+=@{Name='Animaciones y efectos reales de Windows';Work={Invoke-VisualEffects}}}
+    if($p.MicrosoftExtras){$steps+=@{Name='Widgets y sugerencias de Microsoft';Work={param($ids) Invoke-RegistryGroup $ids};Arg=@($script:MicrosoftIds+@(Get-WidgetIds $cap))}}
+    if($p.Debloat){$steps+=@{Name='Windows limpio: notificaciones, sugerencias y tareas';Work={Invoke-DebloatWindows}}}
+    if($p.Background){$steps+=@{Name='Apps/Edge en segundo plano y P2P de actualizaciones';Work={Invoke-RegistryGroup @('BackgroundApps','EdgeBackground','EdgeStartup','DeliveryPeers')}}}
+    if($p.Gaming){$steps+=@{Name='Modo Juego sin captura Game DVR';Work={Invoke-RegistryGroup @('GameMode','GameCapture','GameDVR')}}}
     if($p.Wifi){
-        Invoke-PlanStep 'WiFi: adaptador al maximo' {Invoke-WifiAdapter}
-        Invoke-PlanStep 'WiFi: energia sin ahorro' {Invoke-WifiPower}
-        Invoke-PlanStep 'WiFi: DNS mas rapido (medido)' {Invoke-WifiDns}
-        Invoke-PlanStep 'WiFi: latencia y prioridad de red' {Invoke-WifiStack}
-        Invoke-PlanStep 'Cable Ethernet restaurado' {Restore-Ethernet}
+        $steps+=@{Name='WiFi: adaptador al maximo';Work={Invoke-WifiAdapter}}
+        $steps+=@{Name='WiFi: energia sin ahorro';Work={Invoke-WifiPower}}
+        $steps+=@{Name='WiFi: DNS mas rapido (medido)';Work={Invoke-WifiDns}}
+        $steps+=@{Name='WiFi: latencia medida (sin ajustes TCP automaticos)';Work={Invoke-WifiStack}}
+        $steps+=@{Name='Cable Ethernet restaurado';Work={Restore-Ethernet}}
     }
-    if($p.Services){Invoke-PlanStep 'Servicios innecesarios deshabilitados' {Invoke-ServicesTuning}}
-    if($p.FiveM){Invoke-PlanStep 'Caches de FiveM/GTA V' {Invoke-FiveMCleanup}}
-    if($Plan.Apps.Count){Invoke-PlanStep 'Desinstalar apps opcionales mostradas en el plan' {Remove-IntegratedApps $Plan.Apps}}
-    if($p.Power){Invoke-PlanStep 'Plan de energia segun equipo' {Invoke-AutoPower}}
-    if($p.TempCaches){Invoke-PlanStep 'Temporales de usuario/Windows y caches antiguas' {Invoke-CacheCleanup $Plan.CachePreview}}
-    if($p.DeliveryCache){Invoke-PlanStep 'Cache de Delivery Optimization (Microsoft)' {Invoke-DeliveryCleanup}}
-    if($p.WindowsOld){Invoke-PlanStep 'Windows.old: unidad de Windows con confirmacion nativa' {Invoke-PreviousInstallationCleanup}}
-    if($p.TempCaches){Invoke-PlanStep 'cleanmgr: categorias de cache de sistema (sin Windows.old)' {Invoke-SystemCleanup $false}}
-    if($p.Components){Invoke-PlanStep 'DISM: componentes de actualizaciones sustituidos' {Invoke-ComponentCleanup}}
-    if($p.DriveOptimization){Invoke-PlanStep 'Optimizar unidad: Windows elige segun HDD/SSD' {Invoke-DriveOptimization}}
-    if($p.Storage){Invoke-PlanStep 'Pagefile, almacenamiento reservado y papelera' {Invoke-StorageTuning}}
+    if($p.Services){$steps+=@{Name='Servicios prescindibles segun hardware';Work={Invoke-ServicesTuning}}}
+    if($p.FiveM){$steps+=@{Name='Caches de FiveM/GTA V';Work={Invoke-FiveMCleanup}}}
+    if($Plan.Apps.Count){$steps+=@{Name='Desinstalar apps opcionales mostradas en el plan';Work={param($apps) Remove-IntegratedApps $apps};Arg=$Plan.Apps}}
+    if($p.Power){$steps+=@{Name='Plan de energia segun equipo';Work={Invoke-AutoPower}}}
+    if($p.TempCaches){$steps+=@{Name='Temporales de usuario/Windows y caches antiguas';Work={param($preview) Invoke-CacheCleanup $preview};Arg=$Plan.CachePreview}}
+    if($p.DeliveryCache){$steps+=@{Name='Cache de Delivery Optimization (Microsoft)';Work={Invoke-DeliveryCleanup}}}
+    if($p.WindowsOld){$steps+=@{Name='Windows.old: unidad de Windows con confirmacion nativa';Work={Invoke-PreviousInstallationCleanup}}}
+    if($p.TempCaches){$steps+=@{Name='cleanmgr: categorias de cache de sistema (sin Windows.old)';Work={Invoke-SystemCleanup $false}}}
+    if($p.Components){$steps+=@{Name='DISM: componentes de actualizaciones sustituidos';Work={Invoke-ComponentCleanup}}}
+    if($p.DriveOptimization){$steps+=@{Name='Optimizar unidad: Windows elige segun HDD/SSD';Work={Invoke-DriveOptimization}}}
+    if($p.Storage){$steps+=@{Name='Pagefile, almacenamiento reservado y papelera';Work={Invoke-StorageTuning}}}
+    # Medicion posterior y diagnosticos finales, antes de los cambios que pueden pedir reinicio.
+    if($p.Diagnostics){
+        $steps+=@{Name='Medicion final y comparacion antes/despues';Work={Invoke-PlanFinalMeasure}}
+        $steps+=@{Name='Diagnostico final: controladores e inicio';Work={Invoke-PlanFinalDiagnostics}}
+    }
     # Feature/policy changes that can request a reboot come LAST, so they do not block our own preceding cleanup.
     if($p.AI){
-        Invoke-PlanStep 'Politicas de IA compatibles' {Invoke-RegistryGroup @(Get-AiIds $cap)}
-        Invoke-PlanStep 'Componente opcional Recall' {Invoke-RecallRemoval}
+        $steps+=@{Name='Politicas de IA compatibles';Work={param($ids) Invoke-RegistryGroup $ids};Arg=@(Get-AiIds $cap)}
+        $steps+=@{Name='Componente opcional Recall';Work={Invoke-RecallRemoval}}
     }
+    return @($steps)
+}
+function Execute-IntegratedPlan($Plan){
+    Assert-Protection
+    $steps=@(Get-IntegratedSteps $Plan)
+    $script:StepTotal=$steps.Count
+    $script:StepIndex=0
+    $script:RunStart=Get-Date
+    try {
+        foreach($step in $steps){
+            if($step.ContainsKey('Arg')){Invoke-PlanStep $step.Name $step.Work $step.Arg}
+            else{Invoke-PlanStep $step.Name $step.Work}
+        }
     } catch {
         Ensure-V2Journal
         $script:Session.Steps=@($script:Session.Steps)+@([pscustomobject]@{Name='Secuencia interrumpida';Started=(Get-Date -Format o);State='Blocked';Detail=$_.Exception.Message})
@@ -548,15 +652,24 @@ function Execute-IntegratedPlan($Plan){
     Write-Warn 'Guarda el informe. Cierra sesion o reinicia manualmente para los ajustes que lo necesiten. Si hay Failed/Blocked/Partial/ManualRequired, NO esta todo completado.'
 }
 function Invoke-AllInOne {
-    # La opcion 1 aplica SIEMPRE todas las categorias del perfil por defecto, sin exclusiones guardadas.
-    $full=$script:DefaultProfile | ConvertTo-Json | ConvertFrom-Json
-    $plan=New-IntegratedPlan $full
-    Write-Info 'APLICAR TODO: se ejecutan TODAS las categorias (WiFi, servicios, almacenamiento y FiveM incluidas). El perfil guardado del menu 12 no excluye nada aqui.'
+    # APLICAR TODO respeta SIEMPRE el perfil guardado en el menu 12: una exclusion no se salta nunca.
+    $saved=Get-V2Profile
+    $plan=New-IntegratedPlan $saved
+    Write-Info 'APLICAR TODO: ejecuta las categorias ACTIVAS del perfil guardado (menu 12). Las excluidas NO se ejecutan.'
+    [void](Show-PlanScope $saved)
     Show-IntegratedPreview $plan
     if(-not (Confirm-Word 'TODO ejecutara las categorias activas mostradas, creara primero proteccion y puede borrar datos de forma permanente. Confirma SOLO si has revisado el plan y guardado lo importante.' 'TODO')){return}
     if(-not $script:Session){Prepare-Protection -AlreadyConfirmed}
     Assert-Protection
-    Execute-IntegratedPlan $plan
+    $resume=$false
+    $previous=Get-FaseState
+    if($previous -and $previous.Pending -and $previous.Computer -eq $env:COMPUTERNAME -and @($previous.Completed).Count){
+        Write-Warn ('Hay una ejecucion anterior sin terminar ('+$previous.Started+'): '+@($previous.Completed).Count+' paso(s) completados.')
+        $resume=Confirm-Word 'Continuar esa ejecucion y omitir los pasos ya completados? (si no, se empieza de nuevo)' 'CONTINUAR'
+    }
+    [void](Start-FaseRun $resume)
+    try {Execute-IntegratedPlan $plan}
+    finally {Complete-FaseRun}
 }
 function Invoke-VisualMode {
     if(-not (Confirm-Word 'Desactivar animaciones/efectos de Windows y guardar los originales?' 'APLICAR')){return}
@@ -620,12 +733,12 @@ function Configure-V2Profile {
 function Show-Menu {
     Clear-Host
     Write-Host '================================================================' -ForegroundColor Cyan
-    Write-Host '      PULSOPC 3.0 | OPTIMIZACION INTEGRADA | SIN DESCARGAS' -ForegroundColor Cyan
+    Write-Host '   PULSOPC 4.0 | OPTIMIZACION AVANZADA | SIN DESCARGAS' -ForegroundColor Cyan
     Write-Host '================================================================' -ForegroundColor Cyan
     if($script:Session -and $script:Session.Status -eq 'Protected'){Write-Host 'Proteccion creada; se comprueba antes de cada paso.' -ForegroundColor Green}else{Write-Warn 'Los cambios crearan primero un punto verificado. Sin el, se bloquean.'}
     Write-Host ''
     Write-Host '  1  APLICAR TODO: TODO (rendimiento, WiFi, servicios, limpieza, apps, IA)'
-    Write-Host '  2  Diagnostico del PC (solo lectura)'
+    Write-Host '  2  Diagnostico del PC y comparacion antes/despues'
     Write-Host '  3  Eliminar animaciones y efectos de Windows'
     Write-Host '  4  Widgets, sugerencias y apps en segundo plano'
     Write-Host '  5  Elegir apps opcionales de Microsoft para desinstalar'
@@ -637,6 +750,23 @@ function Show-Menu {
     Write-Host ' 11  Restauracion, herramientas Windows y registros'
     Write-Host ' 12  Configurar que incluye APLICAR TODO'
     Write-Host ' 13  WiFi y red: adaptador, DNS y latencia'
+    Write-Host ' 14  Windows limpio: anuncios, notificaciones y tareas'
+    Write-Host ' 15  Inventario de hardware, herramientas y recomendaciones'
+    Write-Host ' 16  Diagnostico de rendimiento (linea base y mediciones)'
+    Write-Host ' 17  Diagnostico de controladores y dispositivos'
+    Write-Host ' 18  Diagnostico de red: latencia, perdida y DNS'
+    Write-Host ' 19  Analisis del inicio de Windows'
+    Write-Host ' 20  Diagnostico avanzado DPC/ISR (WPR / LatencyMon)'
+    Write-Host ' 21  Comparacion de rendimiento antes/despues'
+    Write-Host ' 22  Procesos, servicios, tareas y segundo plano avanzados'
+    Write-Host ' 23  Herramientas Microsoft y salud del sistema (DISM/SFC/eventos)'
+    Write-Host ' 24  Fabricantes: NVIDIA, AMD, Intel y perfiles de GPU'
+    Write-Host ' 25  BIOS/UEFI, RAM y SSD/NVMe'
+    Write-Host ' 26  Gaming: perfil, pantalla y latencia'
+    Write-Host ' 27  Red avanzada: adaptador, calidad y DNS medido'
+    Write-Host ' 28  Limpieza profunda y funciones de Windows sin usar'
+    Write-Host ' 29  Perfiles inteligentes y automatizacion por hardware'
+    Write-Host ' 30  Correlacion, benchmark y reversion selectiva'
     Write-Host '  0  Salir'
     Write-Host ''
     Write-Host 'Microsoft: DISM, cleanmgr, SystemParametersInfo, PowerCfg, defrag.' -ForegroundColor DarkGray

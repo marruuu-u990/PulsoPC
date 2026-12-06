@@ -1,415 +1,645 @@
 {
-  "AppVersion": "2.0.0",
-  "PowerShell": "5.1.26100.9818",
-  "Date": "2026-11-11T15:26:50.2508226+01:00",
-  "Total": 81,
-  "Passed": 81,
-  "Failed": 0,
-  "Tests": [
-    {
-      "Name": "Missing protection blocks modifications",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Cancelled protection changes nothing",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "New restore point is verified and frequency absent stays absent",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Existing restore frequency is preserved exactly",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Checkpoint failure blocks session and restores frequency",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Missing new checkpoint is not silently accepted",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Enable failure restores bootstrap state",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Disappeared checkpoint blocks later writes",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Cross-user checkpoint cannot authorize changes",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Original registry value is persisted before modification",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Reapplying does not replace the original baseline",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Existing key is not recreated or unrelated values changed",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "New value can be reverted to absence",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "String registry type and value are restored",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Binary and multistring original values survive JSON roundtrip",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Failed registry write retains a pending original",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Unknown and bootstrap settings cannot be applied as tweaks",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Invalid power GUID is rejected before any native command",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Battery-powered laptop blocks high performance",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Power plan original is captured before changing",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Optional apps whitelist preserves essential apps and games",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Invalid app selection does not remove anything",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Selected app removal is journaled and verified",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Rollback restores original and invalidates active baseline",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Interrupted checkpoint recovers original frequency first",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Temp preview includes only old normal files",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Temp traversal ignores a junction to another folder",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Temp root itself cannot be a junction",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "App batch stops if checkpoint disappears after first removal",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Atomic journal replacement keeps valid previous JSON",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Native cleaner deletes old normal file through its handle",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Native cleaner preserves recent and concurrently written files",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Native cleaner rejects candidate through an outside junction",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Native cleaner rejects hardlinked temporary files",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Delayed point is polled instead of immediately rejected",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Secondary reader verifies point when primary reader fails",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Primary reader works when direct CIM reader fails",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Both failed readers block before changing protection settings",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Official Checkpoint-Computer fallback is verified",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Success without a visible point stays blocked and saves diagnostics",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Manual freshly created point must match the requested name",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Manual cancellation does not unlock changes",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Old or unrelated checkpoint is never used as protection",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Successful CIM begin is paired with matching end event",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Failed CIM end event invokes the verified official fallback",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Startup recovery precedes the menu (static guard)",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Production app contains no downloader or remote execution",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Native effects component compiles without calling its setters",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Profile defaults and saved exclusions are honored",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Nonboolean profile settings are rejected",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Cancelled Apply All does not create protection or modify anything",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Apply All creates protection then runs integrated native plan",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Failed protection blocks every Apply All operation",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "All visual originals are saved before API writes",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Visual rollback restores exact API states and registry mask last",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Failed visual setter retains recoverable pending originals",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Cleanmgr excludes personal files, recycle bin and diagnostics",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Cleanmgr keeps existing profiles intact and restores its flags",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Cleanmgr failure restores temporary registry profile in finally",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Remaining Windows.old is reported Partial, never force deleted",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Pending reboot blocks DISM and Windows.old cleanup",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Native DISM command has no ResetBase and cannot run arbitrary commands",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Drive optimization skips a laptop on battery",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Delivery cache uses Windows cmdlet with protection",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "AI policies are gated by edition, build and Insider support",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Recall is disabled through optional-feature API without reboot",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Integrated app list includes Copilot but preserves Store and games",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Cache cleanup deletes only approved pattern in test folder",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Running browser cache is skipped without killing process",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Failed native step is reported and later independent steps can run",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Lost restore point aborts remaining plan and still saves report",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Global cleanmgr refuses Windows.old and any unowned profile",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Windows.old is scoped to system-drive Windows UI and checked afterwards",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Windows.old UI restores exact prior selection flags even after cancellation",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Native servicing boundary repeats pending-reboot guard",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Pending-reboot detector includes file rename and computer rename markers",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Interrupted cleanup profile is not recovered while cleanmgr is active",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Unverifiable reboot registry state fails closed",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Cleanup boundary rejects mismatched IDs and injected unsafe categories",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Recall that requests reboot runs after all servicing cleanup",
-      "Passed": true,
-      "Error": null
-    },
-    {
-      "Name": "Unrestorable original registry types are not overwritten",
-      "Passed": true,
-      "Error": null
-    }
-  ]
+    "AppVersion":  "4.0.0",
+    "PowerShell":  "5.1.26100.10068",
+    "Date":  "2026-12-06T14:03:21.9421421+01:00",
+    "Total":  127,
+    "Passed":  127,
+    "Failed":  0,
+    "Tests":  [
+                  {
+                      "Name":  "Missing protection blocks modifications",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Cancelled protection changes nothing",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "New restore point is verified and frequency absent stays absent",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Existing restore frequency is preserved exactly",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Checkpoint failure blocks session and restores frequency",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Missing new checkpoint is not silently accepted",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Enable failure restores bootstrap state",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Disappeared checkpoint blocks later writes",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Cross-user checkpoint cannot authorize changes",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Original registry value is persisted before modification",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Reapplying does not replace the original baseline",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Existing key is not recreated or unrelated values changed",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "New value can be reverted to absence",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "String registry type and value are restored",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Binary and multistring original values survive JSON roundtrip",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Failed registry write retains a pending original",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Unknown and bootstrap settings cannot be applied as tweaks",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Invalid power GUID is rejected before any native command",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Battery-powered laptop blocks high performance",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Power plan original is captured before changing",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Optional apps whitelist preserves essential apps and games",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Invalid app selection does not remove anything",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Selected app removal is journaled and verified",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Rollback restores original and invalidates active baseline",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Interrupted checkpoint recovers original frequency first",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Temp preview includes only old normal files",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Temp traversal ignores a junction to another folder",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Temp root itself cannot be a junction",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "App batch stops if checkpoint disappears after first removal",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Atomic journal replacement keeps valid previous JSON",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Native cleaner deletes old normal file through its handle",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Native cleaner preserves recent and concurrently written files",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Native cleaner rejects candidate through an outside junction",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Native cleaner rejects hardlinked temporary files",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Delayed point is polled instead of immediately rejected",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Secondary reader verifies point when primary reader fails",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Primary reader works when direct CIM reader fails",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Both failed readers block before changing protection settings",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Official Checkpoint-Computer fallback is verified",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Success without a visible point stays blocked and saves diagnostics",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Manual freshly created point must match the requested name",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Manual cancellation does not unlock changes",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Old or unrelated checkpoint is never used as protection",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Successful CIM begin is paired with matching end event",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Failed CIM end event invokes the verified official fallback",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Startup recovery precedes the menu (static guard)",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Production app contains no downloader or remote execution",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Native effects component compiles without calling its setters",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Profile defaults and saved exclusions are honored",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Nonboolean profile settings are rejected",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Cancelled Apply All does not create protection or modify anything",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Apply All creates protection then runs integrated native plan",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Failed protection blocks every Apply All operation",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "All visual originals are saved before API writes",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Visual rollback restores exact API states and registry mask last",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Failed visual setter retains recoverable pending originals",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Cleanmgr excludes personal files, recycle bin and diagnostics",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Cleanmgr keeps existing profiles intact and restores its flags",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Cleanmgr failure restores temporary registry profile in finally",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Remaining Windows.old is reported Partial, never force deleted",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Pending reboot blocks DISM and Windows.old cleanup",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Native DISM command has no ResetBase and cannot run arbitrary commands",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Drive optimization skips a laptop on battery",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Delivery cache uses Windows cmdlet with protection",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "AI policies are gated by edition, build and Insider support",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Recall is disabled through optional-feature API without reboot",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Integrated app list includes Copilot but preserves Store and games",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Cache cleanup deletes only approved pattern in test folder",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Running browser cache is skipped without killing process",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Failed native step is reported and later independent steps can run",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Lost restore point aborts remaining plan and still saves report",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Global cleanmgr refuses Windows.old and any unowned profile",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Windows.old is scoped to system-drive Windows UI and checked afterwards",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Windows.old UI restores exact prior selection flags even after cancellation",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Native servicing boundary repeats pending-reboot guard",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Pending-reboot detector includes file rename and computer rename markers",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Interrupted cleanup profile is not recovered while cleanmgr is active",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Unverifiable reboot registry state fails closed",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Cleanup boundary rejects mismatched IDs and injected unsafe categories",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Recall that requests reboot runs after all servicing cleanup",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Unrestorable original registry types are not overwritten",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Performance comparison is honest without evidence",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Unavailable performance data is never compared as zero",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Hardware matrix covers AMD, Intel, GPU vendors, laptops and disks",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Driver severity and vendor links are evidence based",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Network assessment proposes only with measured evidence",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Startup classification protects essential and unknown items",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Startup disable is journaled, verified and reverted",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Startup disable rejects non-disposable and service items",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "DPC/ISR tools are detected, never simulated",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Previous menu options are preserved",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Debloat applies only the allowlist and writes the report",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Debloat never touches global notifications, security or services",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Debloat scheduled task is exported, disabled and reverted",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Resume state skips steps completed before a reboot",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Hardware profile and decisions fit a laptop without WiFi",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "New modules contain no downloader or remote execution",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Live WiFi, service and storage steps are simulated, never applied",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Pagefile is written on the Windows drive, not a fixed C:",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Registry writes are verified by value, not only by presence",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Before/after diagnostics compare only shared metrics",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Version 4.0.0 is declared and every module loads",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "New menu options 22 to 30 are present without removing older ones",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "New modules contain no downloader or remote execution",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "APLICAR TODO honours the saved profile exclusions",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Plan scope lists runs, exclusions and manual work separately",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Service plan never disables SysMain or Windows Search on an HDD",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Service plan makes SysMain and Search manual on an SSD with enough RAM",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Service and process classification never guesses in favour of disabling",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Integrity decision reads DISM output instead of assuming",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Event analysis does not call one event a defective component",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Pagefile decision never applies a fixed universal size",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "DNS is not changed when it already resolves well",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Universal TCP tweaks are omitted and packet loss is diagnosed",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Performance statistics use median and variability",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Metric comparison needs more than noise to declare a worsening",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Correlations are presented as correlation, not as proven cause",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "A single adjustment can be reverted without touching the rest",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "BIOS guide uses measured RAM speed and never claims to write UEFI",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "RAM recommendations detect XMP off and never clean memory",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Storage recommendations protect data and reactivate only TRIM",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "GPU profiles differ per use and stay manual",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Gaming decisions protect security and keep capture when recording exists",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Smart profiles exist and only enable their own categories",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Profile compatibility removes WiFi and warns about laptops",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Deep profile and seven-state decisions cover unavailable hardware",
+                      "Passed":  true,
+                      "Error":  null
+                  },
+                  {
+                      "Name":  "Unused Windows features never include Store, Defender or Update",
+                      "Passed":  true,
+                      "Error":  null
+                  }
+              ]
 }

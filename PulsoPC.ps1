@@ -1,10 +1,10 @@
-# PulsoPC 2.0 - Windows 10/11. Integrated native tools, no external downloads.
+# PulsoPC 4.0 - Windows 10/11. Integrated native tools, no external downloads.
 [CmdletBinding()]
 param([switch]$LibraryOnly, [switch]$ValidateOnly, [string]$ExpectedUserSid = '')
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
-$script:Version = '3.0.0'
+$script:Version = '4.0.0'
 $script:RestorePollAttempts = 31
 $script:RestorePollDelaySeconds = 2
 $script:AppRoot = $PSScriptRoot
@@ -12,6 +12,9 @@ $script:Session = $null
 $script:SessionFile = $null
 $script:DataRoot = Join-Path $env:LOCALAPPDATA 'PulsoPC'
 $script:LogFile = $null
+$script:StepIndex = 0
+$script:StepTotal = 0
+$script:RunStart = $null
 $script:Settings = @{
     Animation = @{ Path='HKCU:\Control Panel\Desktop\WindowMetrics'; Name='MinAnimate'; Kind='String'; Value='0' }
     Transparency = @{ Path='HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; Name='EnableTransparency'; Kind='DWord'; Value=0 }
@@ -127,6 +130,20 @@ function Write-Reg([string]$Path, [string]$Name, [string]$Kind, $Value) {
         (ConvertTo-Json -InputObject $actual.Value -Compress) -ne (ConvertTo-Json -InputObject $typed -Compress)) {
         throw ('Windows no acepto el ajuste: ' + $Name)
     }
+}
+function Test-RegValueSame($Expected, $Actual, [string]$Kind) {
+    # Un DWORD pedido por encima de 2147483647 se lee como negativo: se compara sin signo.
+    if ($Kind -eq 'DWord') {
+        if ($null -eq $Expected -or $null -eq $Actual) { return $false }
+        try {
+            $e = [long]$Expected; $a = [long]$Actual
+            if ($e -lt 0) { $e += 4294967296L }
+            if ($a -lt 0) { $a += 4294967296L }
+            return ($e -eq $a)
+        } catch { return $false }
+    }
+    try { return ((ConvertTo-Json -InputObject $Expected -Compress) -ceq (ConvertTo-Json -InputObject $Actual -Compress)) }
+    catch { return $false }
 }
 function Restore-Reg($State) {
     Assert-AllowedSetting $State.Path $State.Name
@@ -498,23 +515,102 @@ function Clean-Temp {
     Write-Audit ('Limpieza: eliminados=' + $entry.Deleted + '; omitidos=' + $entry.Skipped)
     Write-Info ('Eliminados {0} archivo(s), {1:N1} MB; omitidos {2}.' -f $entry.Deleted, ($entry.Bytes/1MB), $entry.Skipped)
 }
+function Get-PulseSnapshot {
+    # Metricas de solo lectura. Se guardan para poder comparar antes/despues.
+    $os = $null; try { $os = Get-SystemInfo } catch { }
+    $windows=''; $build=''; $arch=''; $ramTotal=$null; $ramFree=$null; $bootMinutes=$null
+    if ($os) {
+        if ($os.PSObject.Properties['Caption'] -and $os.Caption) { $windows=[string]$os.Caption }
+        if ($os.PSObject.Properties['BuildNumber'] -and $os.BuildNumber) { $build=[string]$os.BuildNumber }
+        if ($os.PSObject.Properties['OSArchitecture'] -and $os.OSArchitecture) { $arch=[string]$os.OSArchitecture }
+        if ($os.PSObject.Properties['TotalVisibleMemorySize'] -and $os.TotalVisibleMemorySize) { $ramTotal=[math]::Round([double]$os.TotalVisibleMemorySize/1KB,0) }
+        if ($os.PSObject.Properties['FreePhysicalMemory'] -and $os.FreePhysicalMemory) { $ramFree=[math]::Round([double]$os.FreePhysicalMemory/1KB,0) }
+        if ($os.PSObject.Properties['LastBootUpTime'] -and $os.LastBootUpTime) { $bootMinutes=[math]::Round(((Get-Date)-$os.LastBootUpTime).TotalMinutes,0) }
+    }
+    $diskFree=$null; $diskTotal=$null
+    try {
+        $disk=Get-CimInstance -ClassName Win32_LogicalDisk -Filter ("DeviceID='" + $env:SystemDrive + "'")
+        if ($disk -and $null -ne $disk.FreeSpace) { $diskFree=[math]::Round([double]$disk.FreeSpace/1GB,2); $diskTotal=[math]::Round([double]$disk.Size/1GB,2) }
+    } catch { Write-Audit ('Disco no consultable: ' + $_.Exception.Message) }
+    $services=$null; try { $services=@(Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Running' }).Count } catch { }
+    $processes=$null; try { $processes=@(Get-Process -ErrorAction SilentlyContinue).Count } catch { }
+    $startup=$null; try { $startup=@(Get-CimInstance -ClassName Win32_StartupCommand -ErrorAction SilentlyContinue).Count } catch { }
+    $power=''; try { $power=Get-PowerGuid } catch { }
+    return [pscustomobject]@{
+        Version=$script:Version; Time=(Get-Date -Format o); Computer=$env:COMPUTERNAME
+        Windows=$windows; Build=$build; OSArchitecture=$arch
+        RamTotalMB=$ramTotal; RamFreeMB=$ramFree; DiskFreeGB=$diskFree; DiskTotalGB=$diskTotal
+        ServicesRunning=$services; Processes=$processes; StartupItems=$startup
+        BootMinutes=$bootMinutes; PowerPlan=$power
+    }
+}
+function Compare-PulseSnapshot($Previous,$Current) {
+    # Solo compara las metricas presentes en ambos diagnosticos; el resto se omite.
+    $metrics=@(
+        @{ Prop='RamFreeMB'; Label='RAM libre'; Unit='MB' },
+        @{ Prop='DiskFreeGB'; Label='Disco libre'; Unit='GB' },
+        @{ Prop='ServicesRunning'; Label='Servicios activos'; Unit='' },
+        @{ Prop='Processes'; Label='Procesos'; Unit='' },
+        @{ Prop='StartupItems'; Label='Apps de inicio'; Unit='' }
+    )
+    $rows=@()
+    foreach ($m in $metrics) {
+        $before=$null; $after=$null
+        if ($Previous.PSObject.Properties[$m.Prop]) { $before=$Previous.($m.Prop) }
+        if ($Current.PSObject.Properties[$m.Prop]) { $after=$Current.($m.Prop) }
+        if ($null -eq $before -or $null -eq $after) { continue }
+        $delta=[math]::Round([double]$after-[double]$before,2)
+        $sign=''; if ($delta -gt 0) { $sign='+' }
+        $unit=''; if ($m.Unit) { $unit=' ' + $m.Unit }
+        $rows+=[pscustomobject]@{ Metrica=$m.Label; Antes=[string]$before; Ahora=[string]$after; Cambio=($sign+[string]$delta+$unit) }
+    }
+    return $rows
+}
+function Save-PulseSnapshot($Snapshot) {
+    if (-not (Test-Path -LiteralPath $script:DataRoot)) { [void](New-Item -ItemType Directory -Path $script:DataRoot -Force) }
+    $file=Join-Path $script:DataRoot ('diagnostico-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.json')
+    Save-Json $file $Snapshot
+    return $file
+}
+function Get-PreviousPulseSnapshot {
+    if (-not (Test-Path -LiteralPath $script:DataRoot)) { return $null }
+    $files=@(Get-ChildItem -LiteralPath $script:DataRoot -Filter 'diagnostico-*.json' -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
+    if (-not $files.Count) { return $null }
+    try { return (Get-Content -LiteralPath $files[0].FullName -Raw | ConvertFrom-Json) }
+    catch { Write-Audit ('Diagnostico anterior no legible: ' + $_.Exception.Message); return $null }
+}
 function Show-Diagnostics {
-    $os = Get-SystemInfo
-    $cpu = @(Get-CimInstance -ClassName Win32_Processor)
-    $disk = Get-CimInstance -ClassName Win32_LogicalDisk -Filter ("DeviceID='" + $env:SystemDrive + "'")
     Write-Info 'DIAGNOSTICO DE SOLO LECTURA'
-    Write-Host ('Sistema: {0}; compilacion {1}; {2}' -f $os.Caption, $os.BuildNumber, $os.OSArchitecture)
-    Write-Host ('CPU: ' + (($cpu | ForEach-Object { $_.Name.Trim() }) -join '; '))
-    Write-Host ('RAM: {0:N1} GB total, {1:N1} GB libre' -f ($os.TotalVisibleMemorySize/1MB), ($os.FreePhysicalMemory/1MB))
-    Write-Host ('Disco {0}: {1:N1} GB libres de {2:N1} GB' -f $env:SystemDrive, ($disk.FreeSpace/1GB), ($disk.Size/1GB))
-    Write-Host ('Plan de energia: ' + (Get-PowerGuid))
+    $snapshot=Get-PulseSnapshot
+    $cpu=@(); try { $cpu=@(Get-CimInstance -ClassName Win32_Processor | ForEach-Object { ([string]$_.Name).Trim() }) } catch { }
+    Write-Host ('Sistema: {0}; compilacion {1}; {2}' -f $snapshot.Windows, $snapshot.Build, $snapshot.OSArchitecture)
+    if ($cpu.Count) { Write-Host ('CPU: ' + ($cpu -join '; ')) }
+    if ($null -ne $snapshot.RamTotalMB) { Write-Host ('RAM: {0:N1} GB total, {1:N1} GB libre' -f ($snapshot.RamTotalMB/1024), ($snapshot.RamFreeMB/1024)) }
+    if ($null -ne $snapshot.DiskFreeGB) { Write-Host ('Disco {0} {1:N1} GB libres de {2:N1} GB' -f $env:SystemDrive, $snapshot.DiskFreeGB, $snapshot.DiskTotalGB) }
+    if ($null -ne $snapshot.ServicesRunning) { Write-Host ('Servicios activos: {0}; procesos: {1}; apps de inicio: {2}' -f $snapshot.ServicesRunning, $snapshot.Processes, $snapshot.StartupItems) }
+    if ($null -ne $snapshot.BootMinutes) { Write-Host ('Encendido desde hace {0} min' -f $snapshot.BootMinutes) }
+    if ($snapshot.PowerPlan) { Write-Host ('Plan de energia: ' + $snapshot.PowerPlan) }
     Write-Host ''
     Write-Info 'Procesos con mayor memoria privada (MB):'
     Get-Process | Sort-Object PrivateMemorySize64 -Descending | Select-Object -First 8 ProcessName,@{N='MB';E={[math]::Round($_.PrivateMemorySize64/1MB,1)}} | Format-Table -AutoSize | Out-Host
     Write-Info 'Inicio automatico (informativo):'
-    Get-CimInstance -ClassName Win32_StartupCommand | Select-Object Name,Location,User | Format-Table -AutoSize | Out-Host
+    try { Get-CimInstance -ClassName Win32_StartupCommand | Select-Object Name,Location,User | Format-Table -AutoSize | Out-Host }
+    catch { Write-Warn ('No se pudo leer el inicio automatico: ' + $_.Exception.Message) }
+    $previous=Get-PreviousPulseSnapshot
+    if ($previous -and $previous.Computer -eq $env:COMPUTERNAME) {
+        Write-Info ('Comparacion con el diagnostico anterior (' + [string]$previous.Time + '):')
+        $rows=@(Compare-PulseSnapshot $previous $snapshot)
+        if ($rows.Count) { $rows | Format-Table -AutoSize | Out-Host }
+        else { Write-Host 'El diagnostico anterior no tiene metricas comparables.' }
+        Write-Host 'Mas RAM/disco libre y menos servicios, procesos o apps de inicio indican menos carga; no son una medida de FPS.' -ForegroundColor DarkGray
+    } elseif ($previous) {
+        Write-Warn 'El diagnostico anterior es de otro equipo; no se compara.'
+    } else {
+        Write-Host 'No hay un diagnostico anterior guardado: este sera la referencia.'
+    }
+    Write-Info ('Diagnostico guardado: ' + (Save-PulseSnapshot $snapshot))
     Write-Warn 'No se cierran procesos ni se deshabilitan servicios automaticamente.'
-    Write-Host 'Para inicio/almacenamiento/efectos: opcion 11. Puedes abrir aqui el informe anterior y posterior.'
+    Write-Host 'Para inicio/almacenamiento/efectos: opcion 11. Repite la opcion 2 tras optimizar y reiniciar para comparar.'
 }
 function Undo-Session {
     $folder = Join-Path $script:DataRoot 'Backups'
@@ -538,6 +634,9 @@ function Undo-Session {
     $errors=0
     $errors += Undo-IntegratedUI $backup $file
     $errors += Undo-Extras $backup $file
+    $errors += Undo-DebloatTasks $backup $file
+    $errors += Undo-Startup $backup $file
+    $errors += Undo-Processes $backup $file
     $entries = @($backup.Registry)
     [array]::Reverse($entries)
     foreach ($entry in $entries) {
@@ -578,6 +677,41 @@ function Show-WindowsTools {
         default { throw 'Opcion no valida.' }
     }
 }
+function Show-EquipmentSummary {
+    # Resumen rapido al iniciar. Si un dato no esta disponible se indica, no se rellena con ceros.
+    try {
+        Write-Host ''
+        Write-Info ('PulsoPC ' + $script:Version + ' | resumen del equipo')
+        $os = $null; try { $os = Get-SystemInfo } catch { }
+        if ($os) { Write-Host ('  Windows: ' + [string]$os.Caption + ' ' + [string]$os.BuildNumber) }
+        $cpu = $null; try { $cpu = @(Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop)[0] } catch { }
+        if ($cpu -and $cpu.PSObject.Properties['Name']) {
+            $cores = ''; if ($cpu.PSObject.Properties['NumberOfCores']) { $cores = [string]$cpu.NumberOfCores + 'C/' + [string]$cpu.NumberOfLogicalProcessors + 'T' }
+            Write-Host ('  CPU: ' + ([string]$cpu.Name).Trim() + ' ' + $cores)
+        } else { Write-Host '  CPU: no consultable.' }
+        try {
+            $totalMB = [double]$os.TotalVisibleMemorySize/1KB; $freeMB = [double]$os.FreePhysicalMemory/1KB
+            Write-Host ('  RAM: ' + [math]::Round($totalMB/1024,1) + ' GB (' + [math]::Round($freeMB/1024,1) + ' GB libres)')
+        } catch { Write-Host '  RAM: no consultable.' }
+        try {
+            foreach ($g in @(Get-CimInstance -ClassName Win32_VideoController -ErrorAction Stop)) {
+                $vram = ''
+                if ($g.PSObject.Properties['AdapterRAM'] -and $g.AdapterRAM) { $vram = ' (' + [math]::Round([double]$g.AdapterRAM/1MB,0) + ' MB VRAM aprox.)' }
+                Write-Host ('  GPU: ' + ([string]$g.Name).Trim() + $vram + ' | driver ' + [string]$g.DriverVersion)
+            }
+        } catch { Write-Host '  GPU: no consultable.' }
+        try {
+            $disk = Get-CimInstance -ClassName Win32_LogicalDisk -Filter ("DeviceID='" + $env:SystemDrive + "'") -ErrorAction Stop
+            if ($disk) { Write-Host ('  Disco ' + $env:SystemDrive + ': ' + [math]::Round([double]$disk.FreeSpace/1GB,1) + ' GB libres de ' + [math]::Round([double]$disk.Size/1GB,1) + ' GB') }
+        } catch { Write-Host '  Disco: no consultable.' }
+        try {
+            $problems = @(Get-CimInstance -ClassName Win32_PnPEntity -ErrorAction Stop | Where-Object { $_.PSObject.Properties['ConfigManagerErrorCode'] -and [int]$_.ConfigManagerErrorCode -ne 0 })
+            if ($problems.Count) { Write-Warn ('  Dispositivos con error: ' + $problems.Count + ' (opcion 17).') }
+            else { Write-Host '  Dispositivos con error: ninguno.' }
+        } catch { }
+        Write-Host '  Diagnostico completo: opcion 2. Inventario y motor: opcion 15.' -ForegroundColor DarkGray
+    } catch { Write-Audit ('Resumen inicial no disponible: ' + $_.Exception.Message) }
+}
 function Start-App {
     if ($env:OS -ne 'Windows_NT') { throw 'Esta app requiere Windows 10/11.' }
     if ($PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -lt 1) { throw 'Usa Iniciar.cmd: requiere Windows PowerShell 5.1, no PowerShell 7.' }
@@ -595,6 +729,7 @@ function Start-App {
     $os = Get-SystemInfo
     if ([int]$os.ProductType -ne 1 -or [int]$os.BuildNumber -lt 10240) { throw 'Compatible solo con Windows cliente 10/11, no Windows Server.' }
     Initialize-Data
+    Show-EquipmentSummary
     try { $Host.UI.RawUI.WindowTitle = 'PulsoPC - terminal de optimizacion' } catch { }
     $mutex = New-Object Threading.Mutex($false, ('Local\PulsoPC-' + $sid))
     $locked=$false
@@ -626,6 +761,23 @@ function Start-App {
                     '11' { Show-WindowsTools }
                     '12' { Configure-V2Profile }
                     '13' { Invoke-WifiMode }
+                    '14' { Invoke-DebloatMode }
+                    '15' { Invoke-InventarioMode }
+                    '16' { Invoke-RendimientoMode }
+                    '17' { Invoke-DriverMode }
+                    '18' { Invoke-RedMode }
+                    '19' { Invoke-StartupMode }
+                    '20' { Invoke-DpcMode }
+                    '21' { Invoke-RendimientoCompare }
+                    '22' { Invoke-ProcessosMode }
+                    '23' { Invoke-SaludMode }
+                    '24' { Invoke-FabricantesMode }
+                    '25' { Invoke-PlataformaMode }
+                    '26' { Invoke-GamingMode }
+                    '27' { Invoke-RedAvanzadaMode }
+                    '28' { Invoke-LimpiezaMode }
+                    '29' { Invoke-PerfilesMode }
+                    '30' { Invoke-CorrelacionMode }
                     '0' { $exitRequested=$true }
                     default { Write-Warn 'Opcion no valida.' }
                 }
@@ -645,11 +797,26 @@ function Start-App {
 
 . (Join-Path $script:AppRoot 'Integrado.ps1')
 . (Join-Path $script:AppRoot 'Extras-v3.ps1')
+. (Join-Path $script:AppRoot 'Inventario.ps1')
+. (Join-Path $script:AppRoot 'Debloat.ps1')
+. (Join-Path $script:AppRoot 'Rendimiento.ps1')
+. (Join-Path $script:AppRoot 'Controladores.ps1')
+. (Join-Path $script:AppRoot 'Red.ps1')
+. (Join-Path $script:AppRoot 'Inicio.ps1')
+. (Join-Path $script:AppRoot 'Procesos.ps1')
+. (Join-Path $script:AppRoot 'Salud.ps1')
+. (Join-Path $script:AppRoot 'Fabricantes.ps1')
+. (Join-Path $script:AppRoot 'Plataforma.ps1')
+. (Join-Path $script:AppRoot 'Gaming.ps1')
+. (Join-Path $script:AppRoot 'Limpieza.ps1')
+. (Join-Path $script:AppRoot 'Perfiles.ps1')
+. (Join-Path $script:AppRoot 'Correlacion.ps1')
+. (Join-Path $script:AppRoot 'Motor.ps1')
 
 if ($ValidateOnly) {
     $tokens=$null; $parseErrors=$null
     $allErrors=@()
-    foreach ($source in @($PSCommandPath,(Join-Path $script:AppRoot 'Integrado.ps1'),(Join-Path $script:AppRoot 'Extras-v3.ps1'))) {
+    foreach ($source in @($PSCommandPath,(Join-Path $script:AppRoot 'Integrado.ps1'),(Join-Path $script:AppRoot 'Extras-v3.ps1'),(Join-Path $script:AppRoot 'Inventario.ps1'),(Join-Path $script:AppRoot 'Debloat.ps1'),(Join-Path $script:AppRoot 'Rendimiento.ps1'),(Join-Path $script:AppRoot 'Controladores.ps1'),(Join-Path $script:AppRoot 'Red.ps1'),(Join-Path $script:AppRoot 'Inicio.ps1'),(Join-Path $script:AppRoot 'Procesos.ps1'),(Join-Path $script:AppRoot 'Salud.ps1'),(Join-Path $script:AppRoot 'Fabricantes.ps1'),(Join-Path $script:AppRoot 'Plataforma.ps1'),(Join-Path $script:AppRoot 'Gaming.ps1'),(Join-Path $script:AppRoot 'Limpieza.ps1'),(Join-Path $script:AppRoot 'Perfiles.ps1'),(Join-Path $script:AppRoot 'Correlacion.ps1'),(Join-Path $script:AppRoot 'Motor.ps1'))) {
         [void][Management.Automation.Language.Parser]::ParseFile($source,[ref]$tokens,[ref]$parseErrors)
         $allErrors+=@($parseErrors)
     }
